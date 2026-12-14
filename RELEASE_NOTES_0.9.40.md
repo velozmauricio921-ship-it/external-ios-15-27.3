@@ -1,0 +1,45 @@
+> **Requires:** iOS 26.0 – 26.7.2, or iOS 27.0 up to 27.3 beta 1. **Not supported:** iOS 27.3 beta 2 and later, where Apple patched worse_query. Tested on iOS 27.0.1, 27.2.1, 27.3 beta 1 (confirmed by a user) and 26.7.1; see [Tested devices](https://github.com/kolbicz/WQFiles#tested-devices).
+> **Needs:** a sideloading tool that keeps the App Group entitlement; see [Signing](https://github.com/kolbicz/WQFiles#signing-the-app-group) in the README.
+
+# Worse Query Files 0.9.40
+
+See what a restore would change before you run it, restores that no longer give up when the app keeps writing, backups of App Groups that move between devices, three more Shortcuts actions, and a crash report in the Log.
+
+## New
+
+- **Compare a backup with the current data:** the **Restore …?** question has a new button, **Compare with Current Data…**. It lists what changed, was deleted or is new since the backup, so you see what the restore replaces, brings back and removes. It works for apps and App Groups.
+  - Nothing is changed by comparing. **Restore…** on that screen leads back to the restore question.
+  - The screen shows the first 300 items of each list; the Log gets all of them.
+  - A backup made before 0.9.31 has no file list, so comparing it takes longer: its files are read first.
+- **Share any backup:** with more than one backup of an app or App Group, **Share a Backup… (n)** asks which one to share. Before, only the latest could be shared.
+- **Import as Backup for App Groups:** a group's menu (**Apps** → tap an app → **App Groups… (n)** → the group) now has **Import as Backup…**. It takes a group backup shared from WQ Files, as its ZIP or as the unpacked folder, so App Group data can move to another device like app data.
+- **Three more Shortcuts actions** (thirteen in total):
+  - **Back Up App Group** takes a group identifier and gives the backup folder.
+  - **List App Backups** takes an app's bundle ID or a group identifier and gives its backup folders, newest first. It only reads, so it works without **Allow Shortcuts to Change Files**.
+  - **Restore App Backup** takes a backup folder and restores it into its app or App Group. It does not ask, so use it with care: the current data is backed up first and put back if anything fails, as in the app. A backup that is unverified or was changed after it was made is refused; restore those in WQ Files.
+- **Crash report in the Log:** if WQ Files crashes, the next start says so and puts a report into the Log: the exception or signal, the stack, and for an exception the last Log lines before it. Nothing is sent anywhere. If you report a crash, please share the Log.
+
+## Fixed
+
+- **Restore failed when the app kept writing:** before a restore, WQ Files copies the app's current data so it can be put back. If a file changed during that copy, the restore stopped with "The source changed while it was being copied". This happened most right after an app was installed or opened (reported for TikTok after a reinstall).
+  - The copy is now tried up to three times, a few seconds apart.
+  - If the data still changes, nothing is touched and WQ Files asks: **Try Again** after closing the app, or **Restore Anyway**. With **Restore Anyway** the copy of the current data is taken as it is; a file being written at that moment may be incomplete in it. Such a copy is labelled "taken while the app was writing".
+  - **Back Up Data** stays strict: a backup you make yourself is only saved when nothing changed while it was copied. It also retries three times, and then says to close the app.
+- **Crash in Apps with Show → Backed Up:** pulling down to refresh could crash the app. The Backed Up list also emptied and filled again after every rescan; it now keeps its rows. Not yet confirmed by the reporter: if it still crashes, the new crash report in the Log will say where.
+- **iPad: text hidden under the tab bar:** on an iPad the tab bar floats at the top and covered the line "Last scanned … · Pull to refresh" on **Apps** and **Cache Cleaner**. The line is now shown in the list there. The file viewers can still have a line under the tab bar on an iPad.
+- **Import as Backup took an App Group backup for app data:** an app's **Import as Backup…** accepted a group backup whose files include a `Library` folder and would have saved the group's files as the app's data. It is refused now, with a note to import it in the group instead.
+
+## Changed
+
+- **Faster size measuring:** the Apps list, the Cache Cleaner, **Show Folder Sizes** and App Group sizes now read the names, types and sizes of a folder's entries in one call instead of one call per file. On a large folder tree this took about two thirds of the time in a test on a Mac. On an iPad with 241 apps the Apps list was measured in about 4 seconds; there is no measurement of the old code on the same device to compare with.
+- **Sideloadly:** it adds the App Group when it signs with a paid developer account; with a free Apple ID it may not. The README and the source description say so now.
+
+## Known issue
+
+- **Import as Backup → Folder** does nothing when WQ Files was installed directly over USB with `ios-deploy` or `ideviceinstaller`: iOS then doesn't hand the picked folder back to the app ([#72](https://github.com/kolbicz/WQFiles/issues/72), found by truongtv22 on iOS 27.2.1). Install with AltStore, SideStore or another tool from [Signing](https://github.com/kolbicz/WQFiles#signing-the-app-group) instead, or zip the folder and pick the ZIP with **File**. See [Troubleshooting](https://github.com/kolbicz/WQFiles#troubleshooting).
+
+## Credit
+
+New design: GpGp700. Sandbox technique: [worse_query](https://github.com/forcequitOS/worse_query) by Taj C (forcequit). Container enumeration: [KAMUI](https://github.com/murk-sus/kamui-escape) by murk-sus. Resumable scans: hhh2210. Custom inspectors idea: deltaII. Translations: iosrxwy and FrogTool (Simplified Chinese), kinboy56 (Japanese), hfip (Arabic), hooray804 (Korean), Reinascape (Russian), romlayvn-93 (Vietnamese), buraakkcayir (Turkish review). Thanks to everyone who reported the restore failures and the crash, and sent screenshots. GPL-3.0-or-later.
+
+SHA-256 of WQFiles.ipa: `c5619cf603edf8874ff43bcca2ce486e8e0609292265b7c7f7ff4a44df33a6f5`
