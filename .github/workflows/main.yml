@@ -16,6 +16,9 @@ jobs:
   build:
     name: Build iOS IPA
     runs-on: macos-latest
+    permissions:
+      actions: write
+      contents: read
 
     steps:
       - name: Checkout source
@@ -34,6 +37,18 @@ jobs:
           test -f WQPatchCrypto.m
           grep -F 'WQPatchCrypto.m WQPatch.m main.m' build.sh
 
+      - name: Cleanup old workflow artifacts
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          echo "Removing old Actions artifacts to free storage..."
+          gh api --paginate "repos/$GITHUB_REPOSITORY/actions/artifacts" --jq '.artifacts[].id' |
+            while read -r artifact_id; do
+              if [ -n "$artifact_id" ]; then
+                gh api --method DELETE "repos/$GITHUB_REPOSITORY/actions/artifacts/$artifact_id" >/dev/null 2>&1 || true
+              fi
+            done
+
       - name: Build IPA
         env:
           WQ_ENTITLEMENTS: ${{ inputs.entitlement_profile == 'hotd0g' && 'entitlements-hotd0g.plist' || 'entitlements.plist' }}
@@ -47,4 +62,5 @@ jobs:
         with:
           name: WQ-Files-with-Patches
           path: WQFiles.ipa
+          retention-days: 1
           if-no-files-found: error
