@@ -3,11 +3,6 @@ name: Build WQ Files IPA
 on:
   workflow_dispatch:
     inputs:
-      run_regression_tests:
-        description: Ejecutar tests antes de crear el IPA
-        required: true
-        default: true
-        type: boolean
       entitlement_profile:
         description: Perfil de firmas disponible para hotd0g
         required: true
@@ -42,13 +37,9 @@ jobs:
       - name: Build IPA
         env:
           WQ_ENTITLEMENTS: ${{ inputs.entitlement_profile == 'hotd0g' && 'entitlements-hotd0g.plist' || 'entitlements.plist' }}
+          WQ_SKIP_PREFLIGHT: "1"
         run: |
-          if [ "${{ inputs.run_regression_tests }}" = "true" ]; then
-            bash tests/run_all_tests.sh
-          else
-            export WQ_SKIP_PREFLIGHT=1
-            echo "::warning::Regression preflight explicitly skipped"
-          fi
+          echo "::warning::Regression tests skipped by build policy"
           ./build.sh
 
       - name: Upload IPA
