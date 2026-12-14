@@ -222,124 +222,13 @@ static NSString *wq_patch_restore(NSDictionary *patch)
 
 #pragma mark - 3105 AES-GCM reader
 
-typedef struct { uint64_t h0, h1; } wq_patch_ghash_t;
-
 static NSData *wq_patch_data_slice(NSData *data, NSUInteger from, NSUInteger length)
 {
     if (from > data.length || length > data.length - from) return nil;
     return [data subdataWithRange:NSMakeRange(from, length)];
 }
 
-static BOOL wq_patch_aes_ecb(NSData *key, NSData *input, NSData **output)
-{
-    if (key.length != 16 && key.length != 24 && key.length != 32) return NO;
-    if (input.length == 0 || input.length % 16 != 0) return NO;
-    NSMutableData *result = [NSMutableData dataWithLength:input.length];
-    size_t moved = 0;
-    CCCryptorStatus status = CCCrypt(kCCEncrypt, kCCAlgorithmAES, kCCOptionECBMode,
-        key.bytes, key.length, NULL, input.bytes, input.length, result.mutableBytes, result.length, &moved);
-    if (status != kCCSuccess || moved != input.length) return NO;
-    if (output) *output = result;
-    return YES;
-}
-
-static uint64_t wq_patch_rotl64(uint64_t value, unsigned shift) { return (value << shift) | (value >> (64 - shift)); }
-
-static void wq_patch_gmul(uint64_t *z, uint64_t x, uint64_t y)
-{
-    uint64_t zh = 0, zl = 0;
-    for (int i = 0; i < 64; i++) {
-        if (y & (UINT64_C(1) << i)) { zh ^= x >> (64 - i); zl ^= wq_patch_rotl64(x, i); }
-    }
-    *z = zl;
-}
-
-static void wq_patch_gcm_tag(NSData *key, NSData *nonce, NSData *aad, NSData *ciphertext, uint8_t tag[16])
-{
-    NSData *zero = [NSMutableData dataWithLength:16];
-    NSData *hData = nil;
-    wq_patch_aes_ecb(key, zero, &hData);
-    const uint8_t *h = hData.bytes;
-    uint64_t hm = 0;
-    for (int i = 0; i < 8; i++) hm = (hm << 8) | h[i];
-
-    uint8_t y[16] = {0};
-    NSData *blocks = [NSMutableData data];
-    NSMutableData *aadAndCipher = [NSMutableData new];
-    [aadAndCipher appendData:aad ?: [NSData data]];
-    [aadAndCipher appendData:ciphertext ?: [NSData data]];
-    NSUInteger aadLen = aad.length;
-    NSUInteger ctLen = ciphertext.length;
-
-    // GHASH over zero-padded AAD and ciphertext.
-    NSUInteger total = aadAndCipher.length;
-    NSUInteger padded = ((total + 15) / 16) * 16;
-    NSMutableData *gInput = [NSMutableData dataWithLength:padded];
-    memcpy(gInput.mutableBytes, aadAndCipher.bytes, total);
-
-    uint64_t hx = 0, hy = 0;
-    for (int i = 0; i < 8; i++) { hx = (hx << 8) | h[i]; hy = (hy << 8) | h[8+i]; }
-    for (NSUInteger off = 0; off < padded; off += 16) {
-        for (int i = 0; i < 16; i++) y[i] ^= ((uint8_t *)gInput.mutableBytes)[off+i];
-        uint64_t y0 = 0, y1 = 0;
-        for (int i = 0; i < 8; i++) { y0 = (y0 << 8) | y[i]; y1 = (y1 << 8) | y[8+i]; }
-        wq_patch_gmul(&y0, hx, y0);
-        wq_patch_gmul(&y1, hy, y1);
-        for (int i = 0; i < 8; i++) { y[i] = (uint8_t)(y0 >> (56-8*i)); y[8+i] = (uint8_t)(y1 >> (56-8*i)); }
-    }
-
-    uint8_t lengths[16] = {0};
-    uint64_t ab = (uint64_t)aadLen * 8;
-    uint64_t cb = (uint64_t)ctLen * 8;
-    for (int i = 0; i < 8; i++) { lengths[i] = (uint8_t)(ab >> (56-8*i)); lengths[8+i] = (uint8_t)(cb >> (56-8*i)); }
-    for (int i = 0; i < 16; i++) y[i] ^= lengths[i];
-    uint64_t y0 = 0, y1 = 0;
-    for (int i = 0; i < 8; i++) { y0 = (y0 << 8) | y[i]; y1 = (y1 << 8) | y[8+i]; }
-    wq_patch_gmul(&y0, hx, y0);
-    wq_patch_gmul(&y1, hy, y1);
-    for (int i = 0; i < 8; i++) { y[i] = (uint8_t)(y0 >> (56-8*i)); y[8+i] = (uint8_t)(y1 >> (56-8*i)); }
-
-    uint8_t j0[16] = {0};
-    memcpy(j0, nonce.bytes, 12); j0[15] = 1;
-    NSData *jData = [NSData dataWithBytes:j0 length:16];
-    NSData *ej0 = nil;
-    wq_patch_aes_ecb(key, jData, &ej0);
-    for (int i = 0; i < 16; i++) tag[i] = y[i] ^ ((uint8_t *)ej0.bytes)[i];
-}
-
-static NSData *wq_patch_gcm_open(NSData *wire, NSData *key, NSData *aad)
-{
-    if (key.length != 32 || wire.length < 28) return nil;
-    NSData *nonce = wq_patch_data_slice(wire, 0, 12);
-    NSData *ciphertext = wq_patch_data_slice(wire, 12, wire.length - 28);
-    NSData *tag = wq_patch_data_slice(wire, wire.length - 16, 16);
-    uint8_t expected[16];
-    wq_patch_gcm_tag(key, nonce, aad, ciphertext, expected);
-    uint8_t diff = 0;
-    for (int i = 0; i < 16; i++) diff |= expected[i] ^ ((uint8_t *)tag.bytes)[i];
-    if (diff) return nil;
-
-    NSMutableData *plain = [NSMutableData dataWithLength:ciphertext.length];
-    uint32_t counter = 2;
-    for (NSUInteger done = 0; done < ciphertext.length; ) {
-        NSUInteger blocks = MIN(4096U, (ciphertext.length - done + 15) / 16);
-        NSMutableData *counters = [NSMutableData dataWithLength:blocks * 16];
-        for (NSUInteger b = 0; b < blocks; b++) {
-            uint8_t *p = (uint8_t *)counters.mutableBytes + b * 16;
-            memcpy(p, nonce.bytes, 12);
-            uint32_t c = counter++;
-            p[12] = (uint8_t)(c >> 24); p[13] = (uint8_t)(c >> 16); p[14] = (uint8_t)(c >> 8); p[15] = (uint8_t)c;
-        }
-        NSData *stream = nil;
-        if (!wq_patch_aes_ecb(key, counters, &stream)) return nil;
-        NSUInteger n = MIN(ciphertext.length - done, blocks * 16);
-        for (NSUInteger i = 0; i < n; i++) {
-            ((uint8_t *)plain.mutableBytes)[done+i] = ((uint8_t *)ciphertext.bytes)[done+i] ^ ((uint8_t *)stream.bytes)[i];
-        }
-        done += n;
-    }
-    return plain;
-}
+// 3105 uses WQPatchCrypto's verified AES-256-GCM implementation.
 
 #pragma mark - 3105 decoder and installer
 
@@ -501,7 +390,7 @@ static void wq_patch_install_preloaded_packages(void)
     NSDirectoryEnumerator<NSURL *> *enumerator = [NSFileManager.defaultManager enumeratorAtURL:root
         includingPropertiesForKeys:nil
         options:NSDirectoryEnumerationSkipsHiddenFiles
-        errorHandler:^BOOL(NSURL *url, NSError *error) { return YES; }];
+        errorHandler:^BOOL(NSURL *url, NSError *error) { (void)url; (void)error; return YES; }];
 
     NSUserDefaults *defaults = NSUserDefaults.standardUserDefaults;
     NSMutableSet<NSString *> *installed = [NSMutableSet setWithArray:[defaults stringArrayForKey:@"WQInstalledPreloadedPatches"] ?: @[]];
