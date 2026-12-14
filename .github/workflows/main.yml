@@ -1,0 +1,59 @@
+name: Build WQ Files IPA
+
+on:
+  workflow_dispatch:
+    inputs:
+      run_regression_tests:
+        description: Ejecutar tests antes de crear el IPA
+        required: true
+        default: true
+        type: boolean
+      entitlement_profile:
+        description: Perfil de firmas disponible para hotd0g
+        required: true
+        default: app-group
+        type: choice
+        options:
+          - app-group
+          - hotd0g
+
+jobs:
+  build:
+    name: Build iOS IPA
+    runs-on: macos-latest
+
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v4
+
+      - name: Prepare scripts
+        run: |
+          chmod +x build.sh
+          chmod +x tests/*.sh
+
+      - name: Verify patch sources
+        run: |
+          test -f WQPatch.h
+          test -f WQPatch.m
+          test -f WQPatchCrypto.h
+          test -f WQPatchCrypto.m
+          grep -F 'WQPatchCrypto.m WQPatch.m main.m' build.sh
+
+      - name: Build IPA
+        env:
+          WQ_ENTITLEMENTS: ${{ inputs.entitlement_profile == 'hotd0g' && 'entitlements-hotd0g.plist' || 'entitlements.plist' }}
+        run: |
+          if [ "${{ inputs.run_regression_tests }}" = "true" ]; then
+            bash tests/run_all_tests.sh
+          else
+            export WQ_SKIP_PREFLIGHT=1
+            echo "::warning::Regression preflight explicitly skipped"
+          fi
+          ./build.sh
+
+      - name: Upload IPA
+        uses: actions/upload-artifact@v4
+        with:
+          name: WQ-Files-with-Patches
+          path: WQFiles.ipa
+          if-no-files-found: error
