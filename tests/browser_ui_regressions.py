@@ -1,0 +1,224 @@
+#!/usr/bin/env python3
+"""Static regression checks for UIKit-only browser and sharing paths."""
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+main = (ROOT / "main.m").read_text()
+sharing = (ROOT / "WQSharing.m").read_text()
+ui = (ROOT / "WQUI.m").read_text()
+header = (ROOT / "WQSharing.h").read_text()
+web = (ROOT / "WQWebServer.m").read_text()
+
+
+def require(text: str, needle: str, label: str) -> None:
+    if needle not in text:
+        raise AssertionError(f"missing {label}: {needle}")
+
+
+def forbid(text: str, needle: str, label: str) -> None:
+    if needle in text:
+        raise AssertionError(f"stale {label}: {needle}")
+
+
+require(main, "BOOL _scanNeedsRefresh;", "scan refresh state")
+require(main, "_scanNeedsRefresh || _lastReloadFinished <= 0", "restart after canceled scan or stale metadata")
+require(main, "self->_scanStatus = nil;", "canceled scan status cleanup")
+require(main, "self->_scanInFlight = NO;", "scan completion state cleanup")
+require(main, "self->_error = (names || childPaths != nil) ? nil", "empty enumeration success")
+require(main, "item.isRegular = S_ISREG(st.st_mode);", "regular-file metadata")
+require(main, "Only regular files can be viewed.", "special-file view refusal")
+require(main, "wq_backup_original_path(item.path)", "typed backup path derivation")
+require(main, "initWithPath:wq_backup_root() title:WQLocalizedNullable(@\"File Backups\")", "Backups root navigation")
+require(main, "if (!_version)", "nil editor version refusal")
+forbid(main, "childPaths.count) ? nil : error", "count-based enumeration success check")
+health_present = main.split("- (void)presentPendingHealthFailure", 1)[1].split("// Each set of warnings", 1)[0]
+require(health_present, "if (![self healthFailureCanPresent])", "startup failure waits for an idle start screen")
+forbid(health_present, "while (host.presentedViewController)", "startup failure presented over open actions")
+forbid(main, "wq_backup_root().stringByDeletingLastPathComponent title:@\"Backups\"", "parent-path Backups navigation")
+forbid(main, "item.isDir = S_ISDIR(target.st_mode);", "symlink target directory override")
+require(main, "WQ Files does not follow symbolic links", "symlink UI contract")
+require(main, "latest.bundleID ?: latest.label", "copy identifier uses the identifier")
+require(main, "@\"App Backups\"", "App Backups shortcut")
+require(main, "wq_delete_backup", "explicit backup management deletion")
+require(main, "wq_backup_unit_deletable", "backup units are selectable")
+require(main, "@\"Select Backups\"", "backup multi-selection mode")
+require(main, "deleteSelectedBackups", "multi-backup deletion action")
+require(main, "Selected: %lu. This permanently removes the selection",
+        "plural-neutral backup deletion warning")
+directory_reload = main.split("- (void)userRefresh\n", 1)[1].split("NSUInteger generation", 1)[0]
+if directory_reload.index("[_sizeCancellation cancel]") >= directory_reload.index("wq_folder_size_forget(_path)"):
+    raise AssertionError("folder size refresh must cancel before invalidating its cache")
+size_store = main.split("static void wq_folder_size_store", 1)[1].split("static void wq_folder_size_forget", 1)[0]
+require(size_store, "@synchronized (cache) {\n        if (cancellation.isCancelled) return;",
+        "cancelled folder measurements cannot repopulate the cache")
+require(web, "NSString *language = WQLanguageInUse();", "browser uses the app's selected language")
+require(web, 'lang=\\"%@\\" dir=\\"%@\\"', "browser uses the selected language's text direction")
+require(main, "@\"Delete Backup…\"", "single backup deletion action")
+shortcuts = (ROOT / "WQShortcuts.m").read_text()
+apps = (ROOT / "WQApps.m").read_text()
+# Every changing Shortcuts action refuses WQ Files' own container outside
+# Documents: a file moved into its tmp was deleted by the launch sweep.
+for action in ("copy", "move", "rename", "new_folder", "save", "delete"):
+    body = shortcuts.split(f"WQShortcutResult *wq_shortcut_{action}(", 1)[1].split("\nWQShortcutResult *", 1)[0]
+    if "wq_shortcut_is_private(" not in body:
+        raise AssertionError(f"Shortcuts {action} must refuse WQ Files' own container")
+# Copy and Move can take a file out of an app's data: they need the read
+# switch as well, before queueing and again on the I/O queue.
+for action in ("copy", "move"):
+    body = shortcuts.split(f"WQShortcutResult *wq_shortcut_{action}(", 1)[1].split("\nWQShortcutResult *", 1)[0]
+    if body.count("wq_shortcut_read_refusal()") != 2:
+        raise AssertionError(f"Shortcuts {action} must check Allow Shortcuts to Read Files twice")
+access = (ROOT / "WQAccess.m").read_text()
+cache = (ROOT / "WQCache.m").read_text()
+# "worse_query only" counts only where worse_query can work; the reverse
+# condition left folders unopenable where hotd0g is the only route.
+require(access, "wq_hotdog_supports(key) && (!worsened || route != WQAccessRouteWorseQueryOnly);",
+        "wq_grant applies the route preference only where worse_query works")
+cache_scan = cache.split("for (NSString *c in containers) {", 1)[1].split("WQCacheMeasureDirectory", 1)[0]
+if "isEqualToString:ownHome]) continue;" not in cache_scan:
+    raise AssertionError("the Cache Cleaner must leave WQ Files' own container out")
+restore_action = apps.split("WQShortcutResult *wq_shortcut_restore_backup(", 1)[1].split("\nWQShortcutResult *", 1)[0]
+if "manifest[kBackupTakenWhileChanging] isEqual:@YES" not in restore_action:
+    raise AssertionError("Shortcuts restore must refuse a copy taken while the app was writing")
+# Before iOS 17 the empty state shares the table's background view with the
+# new design's backdrop: it must go through the helper that keeps both.
+for name, text in (("main.m", main), ("WQApps.m", apps)):
+    if "tableView.backgroundView = " in text:
+        raise AssertionError(f"{name} sets a table background view directly; use wq_set_table_empty_state")
+require(main, "BOOL ownBack = left.count == 1 && left.firstObject.tag == kWQBackActionItemTag;",
+        "iOS 15: Home is added next to an editor's own Back button")
+hotdog = (ROOT / "WQHotdog.m").read_text()
+launch_services = (ROOT / "WQLaunchServices.m").read_text()
+# The update banner names a version: with one known, the check runs again
+# after minutes, not half a day, and never from a cached answer.
+require(main, "NSTimeInterval interval = knownNewer ? 5 * 60 : 12 * 3600;", "a shown update banner is refreshed soon")
+require(main, "config.requestCachePolicy = NSURLRequestReloadIgnoringLocalCacheData;", "the update check bypasses caches")
+# hotd0g: a lost or silent service ends the connection instead of costing a
+# timeout per folder, and a stale connection cannot clear the current one.
+require(hotdog, "id<WQHDVoiceShortcuts> proxy = [connection remoteObjectProxyWithErrorHandler:", "each resolve has its own error handler")
+require(hotdog, "gHDLastConnectFailure = CFAbsoluteTimeGetCurrent();\n        // 4097", "a failed resolve drops the connection")
+require(hotdog, "if ((__bridge const void *)gConnection == identity) {", "invalidation only clears its own connection")
+require(hotdog, "wq_hd_hold_extra(wq_hd_consume_scope(scope), @\"Mobile Documents bootstrap\");", "the bootstrap extension is not leaked")
+require(hotdog, "now - gHDLastCarrierAttempt < kWQHDCarrierSearchRetry", "the automatic carrier search is not repeated every few seconds")
+require(access, "for (NSNumber *handle in gGrants.allValues) wq_release_handle(handle.longLongValue);", "changing the route drops cached grants")
+require(main, ": !wq_worse_query_available() && wq_hotdog_service_refused() ? WQLocalized(", "the restart hint only shows where hotd0g is in use")
+require(launch_services, "if (searched) *searched = bestPath != nil || searchedDaemons;", "a store search that found nothing is not repeated at once")
+# A backup without a checklist never said which parts the app had: restoring
+# it must not empty the part it lacks.
+require(apps, "BOOL purgeMissing = manifest != nil && WQAppsSupportRestorePurgesMissingPart(manifest[@\"Reason\"]);",
+        "a legacy backup does not empty a part it lacks")
+require(apps, "if (_mutating) { [self.refreshControl endRefreshing]; return; }", "pull to refresh waits for a running restore")
+require(apps, "_busy = _scanning || _mutating;", "a scan cannot unlock the list under a running restore")
+webserver = (ROOT / "WQWebServer.m").read_text()
+require(webserver, "NSTimeInterval lockout = WQWebAuthLockout(++_authFailures);", "wrong Wi-Fi passwords lead to a lockout")
+require(webserver, "if (attempt && blockedFor > 0) {", "a locked-out sign-in is refused before the password is looked at")
+for name in ("WQSQLiteViewer.m", "WQSQLiteSave.m"):
+    text = (ROOT / name).read_text()
+    if "@(sqlite3_errmsg" in text or "@((const char *)" in text:
+        raise AssertionError(f"{name}: SQLite text must go through WQSQLiteString (nil for non-UTF-8 bytes)")
+require((ROOT / "WQPlistEditor.m").read_text(), "if (shared && !WQPCountNodes(shared, &budget)) {",
+        "the plist editor counts values before making the editable copy")
+require((ROOT / "WQInspector.m").read_text(), "wq_inspector_plain(plist, 0, &budget)", "inspectors get a bounded copy of a plist")
+require(ui, "wq_alert_not_shown(title, message,", "a message that cannot be shown goes to the Log")
+require(main, "- (void)placeFavorites", "Favorites can be placed at the top of the start screen")
+require(main, "CGFloat bottom = wq_content_bottom_inset(self);", "the bottom inset follows the tab bar")
+# Second batch of review fixes.
+require(access, "wq_grants_make_room();\n            gGrants[key] = @(handle);", "a grant is only evicted when a new one is stored")
+if access.count("wq_grants_make_room();") < 2:
+    raise AssertionError("every stored grant makes room first")
+require(access, "if (!ok && wq_error_is_refusal(copyError) && wq_grant(src) &&", "a failed copy is retried only after a refusal")
+require(access, "if (count.regular + count.other + folders >= limit) { limited = YES; break; }", "folders count toward the tree count limit")
+require(access, "if (fchflags(parent, parentStat.st_flags) != 0)", "a folder's lock flags are put back after a purge")
+require(access, "rc = fchmod(item, wanted);", "permissions are changed through the checked descriptor")
+require(access, "NSMutableData *scratch = [NSMutableData dataWithLength:kWQMeasureBufferSize];", "one measure buffer per walk")
+require(apps, "else [self refreshBackups];", "a backup-only action does not rescan every container")
+require(apps, "if ([backup[@\"reason\"] isEqual:kBackupReasonBeforeRestore]) continue;", "List App Backups leaves out before-restore copies")
+if "wq_backup_listing(backup);\n    BOOL group" in apps:
+    raise AssertionError("Compare must read the backup's files, not its recorded list")
+require(main, "if (!_sortedAll || sortedBy != _sortedBy) {", "a folder is sorted once, not per search keystroke")
+require(main, "dispatch_async(countQueue, ^{", "the Delete count does not run on the shared I/O queue")
+syntax = (ROOT / "WQSyntax.m").read_text()
+if "^\\\\s*" in syntax:
+    raise AssertionError("WQSyntax.m: a line-start rule with \\s* runs over line breaks (quadratic on blank lines)")
+require(syntax, "options:NSMatchingReportProgress", "highlighting can be cancelled between matches")
+sqlite_save = (ROOT / "WQSQLiteSave.m").read_text()
+require(sqlite_save, "original = WQCanonicalVarPath(original);", "a database reached through /var can be saved")
+require(webserver, "[_addresses countForObject:address] >= kWQWebMaxPerAddress", "one address cannot take every connection")
+require(webserver, "gone = WQWebClientGone(fd);", "a ZIP stops when the browser has left")
+# Fixes from the code review of December 12.
+require(main, "NSUInteger failed = wq_move_batch(paths, identities, dest, &first);", "multi-select Move goes through wq_move_batch")
+if "wq_move_set_member_expecting" in main + access or "wholeSet" in access:
+    raise AssertionError("no move may skip the pending -wal check for a selected SQLite set")
+if "wq_purge_contents_cancellable(record.path" in cache:
+    raise AssertionError("the Cache Cleaner must not empty a target by path alone")
+for action in ("clean_caches", "clean_all_caches"):
+    if f"wq_shortcut_{action}(" in apps:
+        body = apps.split(f"WQShortcutResult *wq_shortcut_{action}(", 1)[1].split("\nWQShortcutResult *", 1)[0]
+        if "wq_purge_contents(" in body:
+            raise AssertionError(f"Shortcuts {action} must empty the folder it looked at, not a path")
+clear = apps.split("- (void)clear:(WQAppItem *)app", 1)[1].split("- (void)confirmClear:", 1)[0]
+if clear.count("wq_deleting_allowed()") < 3:
+    raise AssertionError("Clear Data re-reads Allow Deleting on the queue and before each part")
+if "wq_write_from_file(dest, source, error)" in main:
+    raise AssertionError("single-file import must not replace a file whose version is unknown")
+require(main, "- (UIViewController<WQUnsavedEditing> *)wq_editorToAskBeforeHomeSkipping:(NSHashTable *)asked",
+        "Home and tab reselect ask every screen with unsaved changes, not only the top one")
+runner = (ROOT / "tests/run_access_safety_tests.sh").read_text()
+require(runner, 'grep -E "^compile_run $test( |\\$)" tests/run_all_tests.sh', "the standalone runner takes its sources from the main suite")
+require(main, "shouldSelectViewController:(UIViewController *)viewController",
+        "re-tapping a tab asks before leaving an editor with unsaved changes")
+require(main, "self.delegate = self;\n    self.tabBar.tintColor", "the tab controller is its own delegate")
+require(apps, "installed = wq_install_part(src, dst, YES, &error);",
+        "a confirmed restore installs over a part that does not hold still")
+require(apps, "BOOL lenient = [safetyManifest[kBackupTakenWhileChanging] isEqual:@YES];",
+        "rollback from a copy taken while the app wrote does not require it to hold still")
+require(apps, "if (manifest != nil && WQAppsSupportRestorePurgesMissingPart(manifest[@\"Reason\"])) {\n        for (NSString *part in WQAppsSupportBackupParts(bundleID)) {\n            if ([parts containsObject:part]) continue;",
+        "compare lists what a restore removes from a part the backup lacks")
+require((ROOT / "WQAccess.m").read_text(), "BOOL moved = !error && wq_move_expecting(path, destDir, identity, &error);",
+        "Move Here revalidates the picked identity")
+require(main, "wq_delete_tree_expecting(path, wq_identity_at(identities, i)", "folder delete revalidates the selected identity")
+require(main, "wq_rename_expecting(item.path, name, item.identity", "rename revalidates the listed identity")
+require(main, "links or special files (pipes, sockets) are removed without a backup", "delete confirmation discloses unbacked entries")
+forbid(main, "wq_tree_count(path, 1000000, &files, &bytes)", "delete count that lumps links with backed-up files")
+text_save = main.split("- (void)toggleEdit:", 1)[1].split("- (void)share:", 1)[0]
+require(text_save, "wq_write_if_unchanged_get_version", "descriptor-verified text save result")
+forbid(text_save, "wq_file_version(", "post-write pathname version adoption")
+
+require(header, "void wq_share_cancel(UIViewController *host);", "share cancellation API")
+cache = (ROOT / "WQCache.m").read_text()
+require(cache, "_cleanRequiresRescan", "clean requires rescan after a validation failure")
+require(cache, "item.selected = !item.limited", "limited cache rows are not selected")
+require(cache, "if (item.crashLogs)", "crash-log context menu branch")
+require(cache, "NSUInteger appCount = 0;", "cache header excludes crash logs from app count")
+require(cache, "self.refreshControl = [UIRefreshControl new];", "cache refresh control")
+require(cache, "WQScanTaskChangedNotification", "cache reconnects to application-owned scan state")
+forbid(cache, "_lastScanFinished > 600.0", "automatic discard and rescan on appearance")
+require(cache, "_cleanCancellation", "cache clean cancellation")
+require(cache, "action:@selector(stopClean)", "cache clean stop button")
+cache_buttons = cache.split("- (void)updateButtons", 1)[1].split("    if (_scanning || _scanTask.userPaused) {", 1)[0]
+require(cache_buttons, "if (_cleaning)", "cache Stop button checked before the scanning state")
+cache_refresh = cache.split("- (void)userRefresh", 1)[1].split("- (void)scan\n", 1)[0]
+require(cache_refresh, "_refreshAfterClean = YES;", "pull to refresh is queued while cleaning")
+cache_scan = cache.split("- (void)scan\n", 1)[1].split("[_scanCancellation cancel];", 1)[0]
+require(cache_scan, "if (_cleaning)", "no cache scan starts while cleaning")
+require(cache, "[self rescanAfterClean:YES];", "one serialized refresh after cleaning")
+require(cache, "Close running apps first.", "cache clean warning")
+require(sharing, "__weak UIViewController *weakHost", "weak sharing host")
+require(sharing, "preparation.cancelled", "abandoned folder preparation")
+require(sharing, "wq_remove_export(outDir)", "abandoned export cleanup")
+require(sharing, "Only regular files can be shared.", "special-file share refusal")
+require(ui, "presenter.presentedViewController && !presenter.presentedViewController.isBeingDismissed", "validated alert host")
+require(sharing, "Share in progress", "share in-flight guard")
+require(sharing, "wq_clear_in_flight", "share in-flight cleanup")
+require(sharing, "wq_alert_action(@\"Cancel\"", "folder share cancel action")
+clear_preparation = sharing.split("static void wq_clear_preparation", 1)[1].split("static BOOL wq_present_share", 1)[0]
+require(clear_preparation, "if (!host) return;", "nil weak host association guard")
+
+print("browser UI regression checks: PASS")
+
+# App backups never come out empty because access wasn't there yet, and an
+# empty backup is never restored (it would empty the app's data).
+apps = (ROOT / "WQApps.m").read_text()
+require(apps, "NSArray<NSString *> *top = wq_list(container, &listError);", "backup lists the container before choosing parts")
+forbid(apps, "errno == ENOENT) continue;   // the app has none", "part skipped on an ENOENT that may be a missing token")
+require(apps, "if (!parts.count) {", "empty backups are refused on restore")
