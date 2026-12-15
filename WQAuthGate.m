@@ -1,5 +1,6 @@
 #import "WQAuthGate.h"
 #import "WQUI.h"
+#import "WQTheme.h"
 #import <Security/Security.h>
 #import <CommonCrypto/CommonDigest.h>
 #import <math.h>
@@ -676,7 +677,7 @@ static void wq_auth_validate(NSString *license, WQAuthCompletion completion)
     [[NSNotificationCenter defaultCenter] addObserver:self selector:@selector(appDidBecomeActive:) name:UIApplicationDidBecomeActiveNotification object:nil];
     self.title = @"BAIJ STORE";
     self.view.backgroundColor = UIColor.systemGroupedBackgroundColor;
-    self.view.tintColor = wq_accent_color();
+    self.view.tintColor = wq_theme_accent();
     [self buildInterface];
     BOOL configured = wq_auth_is_configured();
     _licenseField.enabled = configured;
@@ -709,7 +710,7 @@ static void wq_auth_validate(NSString *license, WQAuthCompletion completion)
 
     UIView *brandTile = [UIView new];
     brandTile.translatesAutoresizingMaskIntoConstraints = NO;
-    brandTile.backgroundColor = wq_accent_color();
+    brandTile.backgroundColor = wq_theme_accent();
     brandTile.layer.cornerRadius = 17;
     brandTile.layer.cornerCurve = kCACornerCurveContinuous;
     brandTile.clipsToBounds = YES;
@@ -762,7 +763,7 @@ static void wq_auth_validate(NSString *license, WQAuthCompletion completion)
     button.imagePlacement = NSDirectionalRectEdgeTrailing;
     button.imagePadding = 8;
     button.cornerStyle = UIButtonConfigurationCornerStyleMedium;
-    button.baseBackgroundColor = wq_accent_color();
+    button.baseBackgroundColor = wq_theme_accent();
     _continueButton = [UIButton buttonWithConfiguration:button primaryAction:[UIAction actionWithHandler:^(__unused UIAction *action) {
         [self submit];
     }]];
@@ -955,43 +956,6 @@ static void wq_auth_validate(NSString *license, WQAuthCompletion completion)
 - (void)showSessionExpired
 {
     [self expireSessionWithMessage:@"La sesión de KeyAuth venció. Inicia sesión de nuevo."];
-}
-
-@end
-
-@interface UIWindow (WQAuthGateStartup)
-- (void)wq_makeKeyAndVisibleProtected;
-@end
-
-@implementation UIWindow (WQAuthGateStartup)
-
-+ (void)load
-{
-    static dispatch_once_t once;
-    dispatch_once(&once, ^{
-        Method original = class_getInstanceMethod(self, @selector(makeKeyAndVisible));
-        Method protected = class_getInstanceMethod(self, @selector(wq_makeKeyAndVisibleProtected));
-        if (original && protected) {
-            method_exchangeImplementations(original, protected);
-        }
-    });
-}
-
-- (void)wq_makeKeyAndVisibleProtected
-{
-    if (!wq_auth_has_valid_session() && ![self.rootViewController isKindOfClass:WQAuthGateViewController.class]) {
-        UIViewController *appRoot = self.rootViewController;
-        WQAuthGateViewController *gate = [WQAuthGateViewController new];
-        gate.onAuthenticated = ^(__unused NSURL *pendingURL) {
-            if (self.window == nil) self.window;
-            self.rootViewController = appRoot;
-        };
-        gate.onAuthenticationExpired = ^{
-            self.rootViewController = gate;
-        };
-        self.rootViewController = gate;
-    }
-    [self wq_makeKeyAndVisibleProtected];
 }
 
 @end
