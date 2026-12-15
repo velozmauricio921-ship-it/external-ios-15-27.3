@@ -9354,30 +9354,8 @@ static UIViewController *wq_top_view_controller(void);
 
 @interface WQSceneDelegate : UIResponder <UIWindowSceneDelegate>
 @property (nonatomic, strong) UIWindow *window;
-@property (nonatomic, strong) WQAuthGateViewController *authGate;
 - (void)applyThemeTint;
 @end
-
-// BAIJ STORE authentication gate
-static void wq_baij_store_auth_setup(WQSceneDelegate *delegate, UIWindow *window)
-{
-    WQAuthGateViewController *gate = [WQAuthGateViewController new];
-    delegate.authGate = gate;
-    __weak typeof(delegate) weakDelegate = delegate;
-    __weak WQAuthGateViewController *weakGate = gate;
-    gate.onAuthenticated = ^(__unused NSURL *pendingURL) {
-        WQSceneDelegate *strongDelegate = weakDelegate;
-        if (!strongDelegate.window) return;
-        strongDelegate.window.rootViewController = wq_make_root_view_controller();
-        [strongDelegate applyThemeTint];
-    };
-    gate.onAuthenticationExpired = ^{
-        WQSceneDelegate *strongDelegate = weakDelegate;
-        WQAuthGateViewController *strongGate = weakGate;
-        if (strongDelegate.window && strongGate) strongDelegate.window.rootViewController = strongGate;
-    };
-    window.rootViewController = gate;
-}
 
 static BOOL wq_crashed_last_run_take(void);
 
