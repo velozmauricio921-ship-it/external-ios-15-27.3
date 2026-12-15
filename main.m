@@ -9364,6 +9364,7 @@ static void wq_baij_store_auth_setup(WQSceneDelegate *delegate, UIWindow *window
     WQAuthGateViewController *gate = [WQAuthGateViewController new];
     delegate.authGate = gate;
     __weak typeof(delegate) weakDelegate = delegate;
+    __weak WQAuthGateViewController *weakGate = gate;
     gate.onAuthenticated = ^(__unused NSURL *pendingURL) {
         WQSceneDelegate *strongDelegate = weakDelegate;
         if (!strongDelegate.window) return;
@@ -9372,7 +9373,8 @@ static void wq_baij_store_auth_setup(WQSceneDelegate *delegate, UIWindow *window
     };
     gate.onAuthenticationExpired = ^{
         WQSceneDelegate *strongDelegate = weakDelegate;
-        if (strongDelegate.window) strongDelegate.window.rootViewController = gate;
+        WQAuthGateViewController *strongGate = weakGate;
+        if (strongDelegate.window && strongGate) strongDelegate.window.rootViewController = strongGate;
     };
     window.rootViewController = gate;
 }
