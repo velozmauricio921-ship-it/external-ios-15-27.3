@@ -179,9 +179,9 @@ done
 /usr/libexec/PlistBuddy -c "Merge $OUT/icon-info.plist" "$APP/Info.plist" >/dev/null
 [[ "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIcons:CFBundlePrimaryIcon:CFBundleIconName' "$APP/Info.plist")" == AppIcon ]] || \
     fail "Info.plist has no catalog app icon"
-# Los idiomas empaquetados se limitan a los siete usados por DM Files.
-for locale in ar de en es it ko zh-Hans; do
-    [[ -d "$ROOT/$locale.lproj" ]] && cp -R "$ROOT/$locale.lproj" "$APP/"
+# Package every localization declared by the app, including newly added languages.
+for lproj in "$ROOT"/*.lproj; do
+    [[ -d "$lproj" ]] && cp -R "$lproj" "$APP/"
 done
 # The example themes ship in the app (Settings → Theme shows them built in).
 if compgen -G "$ROOT/themes/*.wqtheme" >/dev/null; then

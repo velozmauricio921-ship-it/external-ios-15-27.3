@@ -260,7 +260,7 @@ static NSString *wq_file_hex_dump(NSData *data, BOOL truncated)
 - (instancetype)initWithNibName:(NSString *)nibNameOrNil bundle:(NSBundle *)nibBundleOrNil
 {
     if ((self = [super initWithNibName:nil bundle:nil])) {
-        self.title = WQLocalizedNullable(@"BAIJ STORE");
+        self.title = WQLocalizedNullable(WQVerbatim(@"BAIJ STORE"));
     }
     return self;
 }
@@ -9352,6 +9352,12 @@ static UIViewController *wq_make_root_view_controller(void)
 
 static UIViewController *wq_top_view_controller(void);
 
+@interface WQSceneDelegate : UIResponder <UIWindowSceneDelegate>
+@property (nonatomic, strong) UIWindow *window;
+@property (nonatomic, strong) WQAuthGateViewController *authGate;
+- (void)applyThemeTint;
+@end
+
 // BAIJ STORE authentication gate
 static void wq_baij_store_auth_setup(WQSceneDelegate *delegate, UIWindow *window)
 {
@@ -9362,7 +9368,7 @@ static void wq_baij_store_auth_setup(WQSceneDelegate *delegate, UIWindow *window
         WQSceneDelegate *strongDelegate = weakDelegate;
         if (!strongDelegate.window) return;
         strongDelegate.window.rootViewController = wq_make_root_view_controller();
-        wq_apply_appearance(strongDelegate.window);
+        [strongDelegate applyThemeTint];
     };
     gate.onAuthenticationExpired = ^{
         WQSceneDelegate *strongDelegate = weakDelegate;
@@ -9370,11 +9376,6 @@ static void wq_baij_store_auth_setup(WQSceneDelegate *delegate, UIWindow *window
     };
     window.rootViewController = gate;
 }
-
-@interface WQSceneDelegate : UIResponder <UIWindowSceneDelegate>
-@property (nonatomic, strong) UIWindow *window;
-@property (nonatomic, strong) WQAuthGateViewController *authGate;
-@end
 
 static BOOL wq_crashed_last_run_take(void);
 
