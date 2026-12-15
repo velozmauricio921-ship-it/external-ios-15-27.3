@@ -183,6 +183,11 @@ if compgen -G "$ROOT/RELEASE_NOTES_*.md" >/dev/null; then
     mkdir -p "$APP/ReleaseNotes"
     cp "$ROOT"/RELEASE_NOTES_*.md "$APP/ReleaseNotes/"
 fi
+# Preloaded patch packages are imported from the app bundle when Patches opens.
+if [[ -d "$ROOT/Resources/Preloaded" ]]; then
+    mkdir -p "$APP/Preloaded"
+    cp -R "$ROOT/Resources/Preloaded/." "$APP/Preloaded/"
+fi
 plutil -convert binary1 "$APP/Info.plist"
 codesign -f -s - --entitlements "$ENTITLEMENTS" "$APP"
 
@@ -191,6 +196,11 @@ validate_app() {
     [[ -x "$app_path/WQFiles" ]] || fail "missing executable in $app_path"
     [[ -f "$app_path/Info.plist" ]] || fail "missing Info.plist in $app_path"
     [[ -f "$app_path/Metadata.appintents/extract.actionsdata" ]] || fail "missing Shortcuts metadata in $app_path"
+    if [[ -d "$ROOT/Resources/Preloaded" ]]; then
+        [[ -d "$app_path/Preloaded" ]] || fail "missing preloaded patches in $app_path"
+        diff -qr "$ROOT/Resources/Preloaded" "$app_path/Preloaded" >/dev/null || \
+            fail "preloaded patches in $app_path do not match Resources/Preloaded"
+    fi
     check_shortcut_actions "$app_path"
     [[ "$(plist_value CFBundleIdentifier "$app_path/Info.plist")" == "$EXPECTED_BUNDLE_ID" ]] || \
         fail "bundle identifier does not match source metadata"
@@ -218,8 +228,3 @@ validate_app "$CHECK_DIR/Payload/WQFiles.app"
 mv -f -- "$IPA_TMP" "$FINAL_IPA"
 IPA_TMP=""
 echo "wrote $FINAL_IPA"
-
-if [[ -d "$ROOT/Resources/Preloaded" ]]; then
-    mkdir -p "$APP/Preloaded"
-    cp -R "$ROOT/Resources/Preloaded/." "$APP/Preloaded/"
-fi
