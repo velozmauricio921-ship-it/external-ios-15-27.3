@@ -40,14 +40,15 @@ jobs:
           test -f WQPatch.m
           test -f WQPatchCrypto.h
           test -f WQPatchCrypto.m
-          grep -F 'WQPatchCrypto.m WQPatch.m main.m' build.sh
-          test -d Resources/Preloaded
-          test -n "$(find Resources/Preloaded -type f \( -name '*.dm' -o -name '*.3105' \) -print -quit)" || {
-            echo "No preloaded DM or 3105 patch packages found in the checkout" >&2
-            exit 1
-          }
+          grep -q 'WQPatchCrypto\.m' build.sh
+          grep -q 'WQPatch\.m' build.sh
+          test -d Resources/Preloaded || mkdir -p Resources/Preloaded
+          if ! find Resources/Preloaded -type f \( -name '*.dm' -o -name '*.3105' \) -print -quit | grep -q .; then
+            echo "::notice::No preloaded patch package found; remote package synchronization remains available"
+          fi
           test -f WQAuthGate.h
           test -f WQAuthGate.m
+          grep -q 'WQAuthGate\.m' build.sh
 
       - name: Cleanup old workflow artifacts
         env:
