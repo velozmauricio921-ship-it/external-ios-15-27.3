@@ -6482,6 +6482,7 @@ static BOOL wq_design_switch_allowed(UIViewController *host, UISwitch *toggle);
         @[@"Cache Cleaner", @"sparkles", @"mint", @"Library/Caches"],
         @[@"Go to PathÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€šÃ‚Â¦", @"arrow.right.circle.fill", @"violet", @"Path"],
         @[@"Backups", @"clock.arrow.circlepath", @"amber", @"App Backups"],
+        @[@"Patches", @"bandage.fill", @"rose", @"Apply & Restore"],
     ];
     for (NSUInteger i = 0; i < tools.count; i++) {
         NSArray *t = tools[i];
