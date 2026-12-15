@@ -21,6 +21,7 @@
 //      "plain":  the solid color for Plain Background   (optional)
 //
 //  Top level, optional:
+//      "cardStyle": "vivid" for full-color Home cards with white labels
 //      "tiles": { "sky": ["#8AD9FF", "#2C94E8"], "mint": "#12B39A", … }
 //               colors of the icon tiles (and Colored Cards) by name:
 //               blue, sky, violet, indigo, mint, amber, orange, pink, gray,
@@ -49,6 +50,7 @@ extern NSString *const WQThemeCustomColor;   // tinted from the picked color
 @property (nonatomic, copy, readonly, nullable) NSString *author;
 // Shipped with WQ Files (themes/ in the repository): can't be deleted.
 @property (nonatomic, readonly) BOOL builtIn;
+@property (nonatomic, readonly) BOOL vividCards;
 - (WQThemeAppearance *)appearanceDark:(BOOL)dark;
 // Icon tile colors by tone name (and "all"), each [top, bottom].
 @property (nonatomic, copy, readonly, nullable) NSDictionary<NSString *, NSArray<UIColor *> *> *tiles;
@@ -87,6 +89,12 @@ void wq_set_colored_cards(BOOL on);
 // each icon's own; nil means the icon colors.
 UIColor *_Nullable wq_card_color(void);
 void wq_set_card_color(UIColor *_Nullable color);
+
+// Home layout is a device preference independent of the selected palette.
+typedef NS_ENUM(NSInteger, WQHomeLayout) {
+    WQHomeLayoutDefault, WQHomeLayoutFlow, WQHomeLayoutMinimal
+};
+WQHomeLayout wq_home_layout(void);
 
 // Settings → Theme screen.
 UIViewController *wq_theme_settings_controller(void);

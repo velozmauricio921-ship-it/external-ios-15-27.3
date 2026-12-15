@@ -21,6 +21,33 @@
       "category": "utilities",
       "versions": [
         {
+          "version": "0.9.72",
+          "buildVersion": "138",
+          "date": "2026-12-14",
+          "size": 3983302,
+          "downloadURL": "https://github.com/kolbicz/WQFiles/releases/download/v0.9.72/WQFiles.ipa",
+          "localizedDescription": "Cache Cleaner works on iOS 15 again, a Home button on every folder screen, Go to Path remembers your paths and jumps to the escapes' roots, Exclude takes effect on the first tap, more texts translated. New installations start with Flow.",
+          "minOSVersion": "15.0"
+        },
+        {
+          "version": "0.9.71",
+          "buildVersion": "137",
+          "date": "2026-12-13",
+          "size": 3893984,
+          "downloadURL": "https://github.com/kolbicz/WQFiles/releases/download/v0.9.71/WQFiles.ipa",
+          "localizedDescription": "Fixes hotd0g on iOS 15, which 0.9.70 broke: every folder was refused, sideloaded and with TrollStore.",
+          "minOSVersion": "15.0"
+        },
+        {
+          "version": "0.9.70",
+          "buildVersion": "136",
+          "date": "2026-12-13",
+          "size": 3890990,
+          "downloadURL": "https://github.com/kolbicz/WQFiles/releases/download/v0.9.70/WQFiles.ipa",
+          "localizedDescription": "hotd0g no longer wears out the Siri Shortcuts service, a build for TrollStore and TrollStore Lite (WQFiles-trollstore.tipa), app names on iOS 16.4, 17.3, 17.7 and 18, the Spectrum theme and Home layouts, Favorites and Exclude by long press, and hints that name the real cause when hotd0g is cut off.",
+          "minOSVersion": "15.0"
+        },
+        {
           "version": "0.9.63",
           "buildVersion": "135",
           "date": "2026-12-12",

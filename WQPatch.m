@@ -508,10 +508,10 @@ static void wq_patch_install_preloaded_packages(void)
     NSString *name = [_nameField.text stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
     NSString *bundle = [_bundleField.text stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
     NSString *target = [_targetField.text stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
-    if (!name.length) { wq_alert(self, @"Create Patch", @"Enter a name."); return; }
-    if (!bundle.length || ![bundle containsString:@"."]) { wq_alert(self, @"Create Patch", @"Enter a valid bundle ID."); return; }
-    if (!wq_patch_relative_ok(target) || !([target hasPrefix:@"Documents/"] || [target hasPrefix:@"Library/"] || [target hasPrefix:@"tmp/"])) { wq_alert(self, @"Create Patch", @"Target must start with Documents/, Library/ or tmp/.\n"); return; }
-    if (!_pickedURL) { wq_alert(self, @"Create Patch", @"Choose a replacement file."); return; }
+    if (!name.length) { wq_alert(self, WQVerbatim(@"Create Patch"), WQVerbatim(@"Enter a name.")); return; }
+    if (!bundle.length || ![bundle containsString:@"."]) { wq_alert(self, WQVerbatim(@"Create Patch"), WQVerbatim(@"Enter a valid bundle ID.")); return; }
+    if (!wq_patch_relative_ok(target) || !([target hasPrefix:@"Documents/"] || [target hasPrefix:@"Library/"] || [target hasPrefix:@"tmp/"])) { wq_alert(self, WQVerbatim(@"Create Patch"), WQVerbatim(@"Target must start with Documents/, Library/ or tmp/.\n")); return; }
+    if (!_pickedURL) { wq_alert(self, WQVerbatim(@"Create Patch"), WQVerbatim(@"Choose a replacement file.")); return; }
 
     NSString *safeName = [name stringByReplacingOccurrencesOfString:@"/" withString:@"-"];
     NSString *folder = [wq_patch_root() stringByAppendingPathComponent:safeName];
@@ -529,12 +529,12 @@ static void wq_patch_install_preloaded_packages(void)
         NSString *sourceName = picked.lastPathComponent ?: @"replacement";
         BOOL copied = [NSFileManager.defaultManager copyItemAtURL:picked toURL:[NSURL fileURLWithPath:[folder stringByAppendingPathComponent:sourceName]] error:&error];
         if (scoped) [picked stopAccessingSecurityScopedResource];
-        if (!copied) { dispatch_async(dispatch_get_main_queue(), ^{ wq_alert(weakSelf, @"Create Patch", error.localizedDescription ?: @"Could not copy the file."); }); return; }
+        if (!copied) { dispatch_async(dispatch_get_main_queue(), ^{ wq_alert(weakSelf, WQVerbatim(@"Create Patch"), WQVerbatim(error.localizedDescription ?: @"Could not copy the file.")); }); return; }
         NSDictionary *metadata = @{ @"name": name, @"bundleID": bundle, @"files": @[@{ @"source": sourceName, @"target": target }] };
         NSData *json = [NSJSONSerialization dataWithJSONObject:metadata options:NSJSONWritingPrettyPrinted error:nil];
         BOOL saved = [json writeToFile:[folder stringByAppendingPathComponent:@"patch.json"] atomically:YES];
         dispatch_async(dispatch_get_main_queue(), ^{
-            if (!saved) { wq_alert(weakSelf, @"Create Patch", @"Could not save patch.json."); return; }
+            if (!saved) { wq_alert(weakSelf, WQVerbatim(@"Create Patch"), WQVerbatim(@"Could not save patch.json.")); return; }
             [weakSelf dismissViewControllerAnimated:YES completion:nil];
         });
     });
@@ -627,21 +627,21 @@ typedef NS_ENUM(NSInteger, WQPatchPickerMode) { WQPatchPickerDM, WQPatchPicker31
     if (!url) return;
     NSError *error = nil;
     NSData *data = [NSData dataWithContentsOfURL:url options:NSDataReadingMappedIfSafe error:&error];
-    if (!data) { wq_alert(self, @"Import Patch", error.localizedDescription ?: @"Could not read the selected file."); return; }
+    if (!data) { wq_alert(self, WQVerbatim(@"Import Patch"), WQVerbatim(error.localizedDescription ?: @"Could not read the selected file.")); return; }
 
     if (_pickerMode == WQPatchPickerDM) {
         NSString *folder = nil;
         BOOL needsPassword = NO;
         NSString *cryptoError = wq_dm_read(data, nil, &folder, &needsPassword);
         if (cryptoError) {
-            wq_alert(self, @"Invalid DM Patch", cryptoError);
+            wq_alert(self, WQVerbatim(@"Invalid DM Patch"), WQVerbatim(cryptoError));
             return;
         }
         NSString *validationError = nil;
         NSDictionary *patch = wq_patch_read(folder, &validationError);
         if (!patch) {
             [NSFileManager.defaultManager removeItemAtPath:folder.stringByDeletingLastPathComponent error:nil];
-            wq_alert(self, @"Invalid DM Patch", validationError ?: @"The patch metadata is invalid.");
+            wq_alert(self, WQVerbatim(@"Invalid DM Patch"), WQVerbatim(validationError ?: @"The patch metadata is invalid."));
             return;
         }
         NSString *destination = [wq_patch_root() stringByAppendingPathComponent:folder.lastPathComponent];
@@ -650,21 +650,21 @@ typedef NS_ENUM(NSInteger, WQPatchPickerMode) { WQPatchPickerDM, WQPatchPicker31
             destination = [wq_patch_root() stringByAppendingPathComponent:[NSString stringWithFormat:@"%@ %lu", folder.lastPathComponent, (unsigned long)suffix++]];
         }
         if (![NSFileManager.defaultManager moveItemAtPath:folder toPath:destination error:&error]) {
-            wq_alert(self, @"Import DM Patch", error.localizedDescription ?: @"Could not move the patch into the catalogue.");
+            wq_alert(self, WQVerbatim(@"Import DM Patch"), WQVerbatim(error.localizedDescription ?: @"Could not move the patch into the catalogue."));
             return;
         }
         [self reload];
-        wq_alert(self, @"Patch Imported", patch[@"name"]);
+        wq_alert(self, WQVerbatim(@"Patch Imported"), WQVerbatim(patch[@"name"]));
     } else {
         NSString *decodeError = nil;
         BOOL needsPassword = NO;
         NSDictionary *package = wq_patch_3105_decode(data, nil, &decodeError, &needsPassword);
-        if (!package) { wq_alert(self, @"Import 3105 Patch", decodeError ?: @"Could not read the package."); return; }
+        if (!package) { wq_alert(self, WQVerbatim(@"Import 3105 Patch"), WQVerbatim(decodeError ?: @"Could not read the package.")); return; }
         NSString *installError = nil;
         NSArray *created = wq_patch_3105_install(package, &installError);
-        if (!created) { wq_alert(self, @"Import 3105 Patch", installError ?: @"Could not install the patch."); return; }
+        if (!created) { wq_alert(self, WQVerbatim(@"Import 3105 Patch"), WQVerbatim(installError ?: @"Could not install the patch.")); return; }
         [self reload];
-        wq_alert(self, @"3105 Patch Imported", [created componentsJoinedByString:@"\n"]);
+        wq_alert(self, WQVerbatim(@"3105 Patch Imported"), WQVerbatim([created componentsJoinedByString:@"\n"]));
     }
 }
 
@@ -703,7 +703,7 @@ typedef NS_ENUM(NSInteger, WQPatchPickerMode) { WQPatchPickerDM, WQPatchPicker31
             toggle.enabled = YES;
             if (error) {
                 toggle.on = !applying;
-                wq_alert(self, applying ? @"Could Not Apply" : @"Could Not Restore", error);
+                wq_alert(self, WQVerbatim(applying ? @"Could Not Apply" : @"Could Not Restore"), WQVerbatim(error));
             } else {
                 [self reload];
             }

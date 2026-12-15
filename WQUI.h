@@ -59,6 +59,7 @@ UIAlertAction *wq_alert_action(NSString *title, UIAlertActionStyle style, void (
 NSString *wq_size_text(unsigned long long size);
 // "WQ Files <version> (<build>)".
 NSString *wq_app_version_line(void);
+NSString *wq_app_build_tag(void);
 // Height of the strip wq_device_header draws (16 pt of space follow it).
 extern const CGFloat kWQDeviceStripHeight;
 UIView *wq_device_header(CGFloat width);
@@ -91,6 +92,17 @@ UIImage *_Nullable wq_decode_icon_thumbnail(NSData *_Nullable data);
 void wq_store_download_icon(NSURL *artwork, void (^completion)(UIImage *_Nullable image));
 // Redraws the visible rows (not while editing, so a selection survives).
 void wq_reload_visible_rows(UITableView *tableView);
+// Excluded apps: left out of Apps and the Cache Cleaner (never selected or
+// cleaned there). Touch and hold an app → Exclude; Settings → Excluded Apps
+// lists them to include again. Entries are {bundleID, name}.
+extern NSNotificationName const WQExcludedAppsChangedNotification;
+BOOL wq_app_excluded(NSString *_Nullable bundleID);
+void wq_set_app_excluded(NSString *bundleID, NSString *_Nullable name, BOOL excluded);
+NSArray<NSDictionary<NSString *, NSString *> *> *wq_excluded_apps(void);
+UIViewController *wq_excluded_apps_controller(void);
+// Home → Favorites (main.m). Paths are stored canonical (WQCanonicalVarPath).
+BOOL wq_is_favorite(NSString *path);
+void wq_set_favorite(NSString *path, NSString *_Nullable title, BOOL readOnly, BOOL add);
 // WQ Prism: a soft layered backdrop shared by the redesigned screens.
 UIView *wq_prism_background_view(void);
 void wq_prism_install_background(UIViewController *vc);

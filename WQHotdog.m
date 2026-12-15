@@ -489,6 +489,107 @@ static __attribute__((unused)) NSData *wq_bm_rebuild(NSData *src, uint32_t key, 
     return out;
 }
 
+// The same bookmark without its sandbox extensions (keys 0xf080 read-write,
+// 0xf081 read-only). On iOS 16, siriactionsd consumes the extension in every
+// bookmark it resolves and never releases it: after about 240 the kernel logs
+// "exhausted sandbox memory capacity; may be leaking extensions" and the
+// daemon refuses everything until it restarts. Our carrier (WQ Files' own
+// Documents) and the probe (our tmp) carry one; the daemon needs neither to
+// resolve a FileProvider item or to answer. Unchanged when there is none.
+static __attribute__((unused)) NSData *wq_bm_without_extensions(NSData *src)
+{
+    BOOL ok = YES;
+    uint32_t hdr = wq_bm_read32(src, 12, &ok);
+    if (!ok || hdr < 16 || hdr > src.length) return src;
+    if (wq_bm_key_offset(src, hdr, 0xf080) == UINT32_MAX && wq_bm_key_offset(src, hdr, 0xf081) == UINT32_MAX) return src;
+    NSMutableArray *tocIDs = [NSMutableArray array], *tocEntries = [NSMutableArray array];
+    uint32_t tocOff = wq_bm_read32(src, hdr, &ok);
+    int guard = 0;
+    while (tocOff && ok && guard++ < 8) {
+        NSUInteger t = hdr + tocOff;
+        uint32_t tid = wq_bm_read32(src, t + 8, &ok), next = wq_bm_read32(src, t + 12, &ok);
+        uint32_t count = wq_bm_read32(src, t + 16, &ok);
+        if (!ok || count > 256) return src;
+        NSMutableArray *ents = [NSMutableArray array];
+        for (uint32_t i = 0; i < count; i++) {
+            NSUInteger e = t + 20 + i * 12;
+            uint32_t k = wq_bm_read32(src, e, &ok), o = wq_bm_read32(src, e + 4, &ok);
+            if (!ok) return src;
+            if (k == 0xf080 || k == 0xf081) continue;
+            [ents addObject:@[@(k), @(o)]];
+        }
+        [tocIDs addObject:@(tid)];
+        [tocEntries addObject:ents];
+        tocOff = next;
+    }
+    if (!tocIDs.count) return src;
+    NSMutableData *body = [NSMutableData data];
+    uint32_t zero = 0;
+    [body appendBytes:&zero length:4];
+    NSMutableDictionary *memo = [NSMutableDictionary dictionary];
+    BOOL bad = NO;
+    NSMutableArray *newEntries = [NSMutableArray array];
+    for (NSArray *ents in tocEntries) {
+        NSMutableArray *ne = [NSMutableArray array];
+        for (NSArray *kv in ents) {
+            uint32_t n = wq_bm_emit(src, hdr, [kv[1] unsignedIntValue], body, memo, UINT32_MAX, nil, 0, &bad);
+            if (bad) return src;
+            [ne addObject:@[kv[0], @(n)]];
+        }
+        [newEntries addObject:ne];
+    }
+    NSMutableArray *tocOffsets = [NSMutableArray array];
+    for (NSUInteger i = 0; i < newEntries.count; i++) {
+        while (body.length % 4) { uint8_t z = 0; [body appendBytes:&z length:1]; }
+        [tocOffsets addObject:@(body.length)];
+        NSArray *ne = newEntries[i];
+        uint32_t count = (uint32_t)ne.count, size = 20 + count * 12 - 8;
+        uint32_t magic = 0xfffffffe, tid = [tocIDs[i] unsignedIntValue], next = 0, v;
+        v = OSSwapHostToLittleInt32(size);  [body appendBytes:&v length:4];
+        v = OSSwapHostToLittleInt32(magic); [body appendBytes:&v length:4];
+        v = OSSwapHostToLittleInt32(tid);   [body appendBytes:&v length:4];
+        v = OSSwapHostToLittleInt32(next);  [body appendBytes:&v length:4];
+        v = OSSwapHostToLittleInt32(count); [body appendBytes:&v length:4];
+        for (NSArray *kv in ne) {
+            v = OSSwapHostToLittleInt32([kv[0] unsignedIntValue]); [body appendBytes:&v length:4];
+            v = OSSwapHostToLittleInt32([kv[1] unsignedIntValue]); [body appendBytes:&v length:4];
+            v = 0; [body appendBytes:&v length:4];
+        }
+    }
+    for (NSUInteger i = 0; i + 1 < tocOffsets.count; i++) {
+        uint32_t nextOff = OSSwapHostToLittleInt32([tocOffsets[i + 1] unsignedIntValue]);
+        [body replaceBytesInRange:NSMakeRange([tocOffsets[i] unsignedIntValue] + 12, 4) withBytes:&nextOff length:4];
+    }
+    uint32_t firstTOC = OSSwapHostToLittleInt32([tocOffsets[0] unsignedIntValue]);
+    [body replaceBytesInRange:NSMakeRange(0, 4) withBytes:&firstTOC length:4];
+    NSMutableData *out = [NSMutableData dataWithBytes:src.bytes length:hdr];
+    [out appendData:body];
+    uint32_t total = OSSwapHostToLittleInt32((uint32_t)out.length);
+    [out replaceBytesInRange:NSMakeRange(4, 4) withBytes:&total length:4];
+    return out;
+}
+
+// What the daemon is sent: folder requests without extensions
+// (WQHotdogKeepExtensions=1 keeps them, for tests); iOS 16.4.1, 17.3.1 and
+// 18.5 leak every one they get. The startup probe (a bookmark of our tmp)
+// keeps its own on every version: on 17.3.1 siriactionsd reads through it
+// and refuses without ("deny(1) file-read-data .../tmp", EPERM), and an
+// EPERM here must only ever mean a stuck service. One per launch.
+static __attribute__((unused)) NSData *wq_hd_outgoing_bookmark(NSData *bm, BOOL probe)
+{
+    static BOOL keep;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{
+        keep = [NSUserDefaults.standardUserDefaults boolForKey:@"WQHotdogKeepExtensions"];
+    });
+    if (keep || probe) return bm;
+    NSData *stripped = wq_bm_without_extensions(bm);
+    static dispatch_once_t logged;
+    if (stripped.length != bm.length)
+        dispatch_once(&logged, ^{ wq_log(@"hotdog: sending bookmarks without their sandbox extension (%lu -> %lu bytes), so siriactionsd has none to leak", (unsigned long)bm.length, (unsigned long)stripped.length); });
+    return stripped;
+}
+
 #pragma mark - the carrier bookmark
 
 // A real FileProvider bookmark supplies the opaque prefix the daemon expects.
@@ -734,7 +835,7 @@ static BOOL wq_hd_carrier(NSData **outBM, NSString **outBlob)
     }
     BOOL ok = bm.length && blob.length;
     if (!ok) {
-        NSString *reason = @"no FileProvider carrier; choose a folder under On My iPhone in hotd0g Local Setup";
+        NSString *reason = WQLocalized(@"no FileProvider carrier; choose a folder under On My iPhone in hotd0g Local Setup");
         wq_log(@"hotdog: %@", reason);
         wq_hd_set_status(reason);
     } else if (outBM && outBlob) {
@@ -894,6 +995,15 @@ static NSString *wq_hd_identity_check(void)
         return WQLocalizedFormat(@"The Siri Shortcuts service, which hotd0g goes through, only answers installed apps. Signulous signed WQ Files as \"%@\" but installed it as \"%@\". Sign it again in Signulous with Match provisioning identifier turned on (iOS installs it as a new app, so export your backups first).", seen, installed);
     if (installed.length && ![seen isEqualToString:installed])
         return WQLocalizedFormat(@"The Siri Shortcuts service, which hotd0g goes through, only answers installed apps. It identifies WQ Files by its signature as \"%@\", but WQ Files is installed as \"%@\". Sign WQ Files again so that the application-identifier matches the bundle ID (some signers change one but not the other).", seen, installed);
+    // iOS 16 and 17 need the entitlement (iPadOS 17.7.11 cut off an install
+    // without one and answered the .tipa); iOS 27.0.1 falls back to the
+    // signing identifier; 18 and 26 are untested, and TrollStore Lite runs
+    // there too. This only runs once the service has cut WQ Files off, and
+    // then an install without the entitlement is best fixed with the .tipa
+    // on any version (TrollStore keeps the IPA's entitlements, and the
+    // release IPA has none: entitlements.plist stays portable).
+    if (!appID.length)
+        return WQLocalized(@"The Siri Shortcuts service, which hotd0g goes through, cut WQ Files off, and this install's signature has no application-identifier, which the service needs at least on iOS 16 and 17 (TrollStore keeps the IPA's own entitlements, and WQFiles.ipa has none). Install WQFiles-trollstore.tipa from the release with TrollStore; your data stays.");
     if (record == 0)
         return WQLocalizedFormat(@"The Siri Shortcuts service, which hotd0g goes through, only answers apps iOS has registered, and iOS has no record of WQ Files (%@) yet. Restart the device; on a jailbroken device, uicache registers it too.", seen);
     return nil;
@@ -994,7 +1104,7 @@ static BOOL wq_hd_probe_connection(BOOL useLocalProtocol, NSData *selfBM,
         dispatch_semaphore_signal(sem);
     }];
     @try {
-        [proxy resolveBookmarkData:selfBM completion:^(FPSandboxingURLWrapper *__unused wrapper, NSData *__unused reply, NSError *error) {
+        [proxy resolveBookmarkData:wq_hd_outgoing_bookmark(selfBM, YES) completion:^(FPSandboxingURLWrapper *__unused wrapper, NSData *__unused reply, NSError *error) {
             replied = YES;
             if (error && !xpcError) xpcError = error;
             dispatch_semaphore_signal(sem);
@@ -1147,20 +1257,30 @@ static BOOL wq_hd_resolve_bookmark(NSData *bm, NSString **outPath, NSData **outS
         dispatch_semaphore_signal(sem);
     }];
     @try {
-        [proxy resolveBookmarkData:bm completion:^(FPSandboxingURLWrapper *wrapper, NSData *__unused reply, NSError *error) {
+        [proxy resolveBookmarkData:wq_hd_outgoing_bookmark(bm, NO) completion:^(FPSandboxingURLWrapper *wrapper, NSData *__unused reply, NSError *error) {
             id w = (id)wrapper;
             if (w) {
+                // Types are checked: the reply comes from another process.
+                // The token and the path first, each optional key on its own:
+                // iOS 15's wrapper has no promiseScope or original document,
+                // and reading them in one statement threw away the token too
+                // (every folder refused on iPadOS 15.8.8).
                 @try {
-                    // Types are checked: the reply comes from another process.
-                    id s = [w valueForKey:@"scope"], u = [w valueForKey:@"url"], p = [w valueForKey:@"promiseScope"];
-                    id o = [[w valueForKey:@"originalDocumentURLWrapper"] valueForKey:@"scope"];
-                    if ([s isKindOfClass:NSData.class]) scope = s;
+                    id t = [w valueForKey:@"scope"];
+                    if ([t isKindOfClass:NSData.class]) scope = t;
+                    id u = [w valueForKey:@"url"];
                     if ([u isKindOfClass:NSURL.class]) path = [u path];
-                    if ([p isKindOfClass:NSData.class]) promiseScope = p;
-                    if ([o isKindOfClass:NSData.class]) originalScope = o;
                 } @catch (NSException *ex) {
                     kvcError = ex.reason;
                 }
+                @try {
+                    id p = [w valueForKey:@"promiseScope"];
+                    if ([p isKindOfClass:NSData.class]) promiseScope = p;
+                } @catch (NSException *__unused ex) {}
+                @try {
+                    id o = [[w valueForKey:@"originalDocumentURLWrapper"] valueForKey:@"scope"];
+                    if ([o isKindOfClass:NSData.class]) originalScope = o;
+                } @catch (NSException *__unused ex) {}
             }
             if (error) resolveError = error;
             dispatch_semaphore_signal(sem);
@@ -1527,7 +1647,7 @@ int64_t wq_hotdog_token(NSString *path)
         [lock lock];
         NSUInteger count = ++failedWithoutCarrier;
         [lock unlock];
-        wq_hd_set_status(@"no FileProvider carrier, and the plain bookmark route is refused on this iOS version; choose a folder under On My iPhone in hotd0g Local Setup");
+        wq_hd_set_status(WQLocalized(@"no FileProvider carrier, and the plain bookmark route is refused on this iOS version; choose a folder under On My iPhone in hotd0g Local Setup"));
         if (count == 1) wq_log(@"hotdog: %@", detail);
         else if (count % 500 == 0) wq_log(@"hotdog: %lu grants failed without a carrier (latest %@)", (unsigned long)count, canonical);
         return -4;

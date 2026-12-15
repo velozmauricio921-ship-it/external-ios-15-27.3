@@ -40,11 +40,21 @@ NSString *wq_device_line(void)
                     : [NSString stringWithFormat:@"%@ · iOS %@", model, ver];
 }
 
-// "WQ Files 0.9.4 (66)": in the strip, so screenshots show the version.
+// "66", or "66, 0634f4c" with the commit the build comes from (build.sh
+// writes it; "+" after it marks local changes): previews share one build number.
+NSString *wq_app_build_tag(void)
+{
+    NSDictionary *info = NSBundle.mainBundle.infoDictionary;
+    NSString *build = info[@"CFBundleVersion"] ?: @"?";
+    NSString *commit = info[@"WQBuildCommit"];
+    return [commit isKindOfClass:NSString.class] && commit.length ? [NSString stringWithFormat:@"%@, %@", build, commit] : build;
+}
+
+// "WQ Files 0.9.4 (66, 0634f4c)": in the strip, so screenshots show the build.
 NSString *wq_app_version_line(void)
 {
     NSDictionary *info = NSBundle.mainBundle.infoDictionary;
-    return [NSString stringWithFormat:@"WQ Files %@ (%@)", info[@"CFBundleShortVersionString"] ?: @"?", info[@"CFBundleVersion"] ?: @"?"];
+    return [NSString stringWithFormat:@"WQ Files %@ (%@)", info[@"CFBundleShortVersionString"] ?: @"?", wq_app_build_tag()];
 }
 
 const CGFloat kWQDeviceStripHeight = 46;
@@ -1517,3 +1527,150 @@ void wq_set_tab_busy(UIViewController *tabRoot, NSString *title, WQTabBusy state
 }
 
 @end
+
+#pragma mark - Excluded apps
+
+NSNotificationName const WQExcludedAppsChangedNotification = @"WQExcludedAppsChanged";
+static NSString *const kWQExcludedAppsPref = @"WQExcludedApps";
+
+NSArray<NSDictionary<NSString *, NSString *> *> *wq_excluded_apps(void)
+{
+    NSMutableArray *apps = [NSMutableArray new];
+    for (id entry in [NSUserDefaults.standardUserDefaults arrayForKey:kWQExcludedAppsPref])
+        if ([entry isKindOfClass:NSDictionary.class] && [entry[@"bundleID"] isKindOfClass:NSString.class]) [apps addObject:entry];
+    return apps;
+}
+
+// Read on every row: the ids are cached until the list changes. The cache is
+// cleared where the list is written, before WQExcludedAppsChangedNotification
+// goes out: the Apps list and the Cache Cleaner rebuild their rows from that
+// notification, and an observer that cleared the cache could run after them,
+// so the first Exclude redrew with the old list and seemed to do nothing.
+static NSSet<NSString *> *gExcludedIDs;
+
+BOOL wq_app_excluded(NSString *bundleID)
+{
+    if (!bundleID.length) return NO;
+    @synchronized (WQExcludedAppsChangedNotification) {
+        if (!gExcludedIDs) {
+            NSMutableSet *set = [NSMutableSet new];
+            for (NSDictionary *entry in wq_excluded_apps()) [set addObject:entry[@"bundleID"]];
+            gExcludedIDs = set;
+        }
+        return [gExcludedIDs containsObject:bundleID];
+    }
+}
+
+void wq_set_app_excluded(NSString *bundleID, NSString *name, BOOL excluded)
+{
+    if (!bundleID.length) return;
+    // The read, the change and the write are one step: two callers that
+    // interleaved them could lose one exclusion.
+    @synchronized (WQExcludedAppsChangedNotification) {
+        NSMutableArray *apps = [wq_excluded_apps() mutableCopy];
+        NSIndexSet *existing = [apps indexesOfObjectsPassingTest:^BOOL(NSDictionary *entry, NSUInteger __unused i, BOOL *__unused stop) {
+            return [entry[@"bundleID"] isEqualToString:bundleID];
+        }];
+        [apps removeObjectsAtIndexes:existing];
+        if (excluded) [apps addObject:@{@"bundleID": bundleID, @"name": name.length ? name : bundleID}];
+        [NSUserDefaults.standardUserDefaults setObject:apps forKey:kWQExcludedAppsPref];
+        gExcludedIDs = nil;   // before the notification: its observers read the new list
+    }
+    wq_log(@"apps: %@ %@", bundleID, excluded ? @"excluded" : @"included again");
+    [NSNotificationCenter.defaultCenter postNotificationName:WQExcludedAppsChangedNotification object:nil];
+}
+
+@interface WQExcludedAppsViewController : UITableViewController
+@end
+
+@implementation WQExcludedAppsViewController {
+    NSArray<NSDictionary<NSString *, NSString *> *> *_apps;
+}
+
+- (instancetype)init
+{
+    if ((self = [super initWithStyle:UITableViewStyleInsetGrouped])) self.title = WQLocalizedNullable(@"Excluded Apps");
+    return self;
+}
+
+- (void)viewDidLoad
+{
+    [super viewDidLoad];
+    [self reload];
+    [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(reload) name:WQExcludedAppsChangedNotification object:nil];
+}
+
+- (void)dealloc
+{
+    [NSNotificationCenter.defaultCenter removeObserver:self];
+}
+
+- (void)reload
+{
+    _apps = [wq_excluded_apps() sortedArrayUsingComparator:^NSComparisonResult(NSDictionary *a, NSDictionary *b) {
+        return [a[@"name"] ?: @"" localizedCaseInsensitiveCompare:b[@"name"] ?: @""];
+    }];
+    [self.tableView reloadData];
+}
+
+- (NSInteger)tableView:(UITableView *)tableView numberOfRowsInSection:(NSInteger)section
+{
+    return (NSInteger)_apps.count;
+}
+
+- (NSString *)tableView:(UITableView *)tableView titleForFooterInSection:(NSInteger)section
+{
+    return WQLocalized(_apps.count
+        ? @"Excluded apps don't appear in Apps or the Cache Cleaner, so they are never cleaned. Tap an app or swipe it to include it again."
+        : @"No excluded apps. To leave an app out of Apps and the Cache Cleaner, touch and hold it there and choose Exclude.");
+}
+
+- (UITableViewCell *)tableView:(UITableView *)tableView cellForRowAtIndexPath:(NSIndexPath *)indexPath
+{
+    UITableViewCell *cell = [tableView dequeueReusableCellWithIdentifier:@"excluded"]
+        ?: [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleSubtitle reuseIdentifier:@"excluded"];
+    NSDictionary<NSString *, NSString *> *app = _apps[(NSUInteger)indexPath.row];
+    UIListContentConfiguration *c = [UIListContentConfiguration subtitleCellConfiguration];
+    c.text = WQVerbatim(app[@"name"] ?: app[@"bundleID"]);
+    c.secondaryText = WQVerbatim(app[@"bundleID"]);
+    c.secondaryTextProperties.color = UIColor.secondaryLabelColor;
+    c.image = wq_app_icon(app[@"bundleID"]) ?: [UIImage systemImageNamed:@"app.dashed"];
+    c.imageProperties.maximumSize = CGSizeMake(32, 32);
+    c.imageProperties.cornerRadius = 7;
+    cell.contentConfiguration = c;
+    UIImageView *plus = [[UIImageView alloc] initWithImage:[UIImage systemImageNamed:@"plus.circle"]];
+    plus.tintColor = UIColor.systemGreenColor;
+    cell.accessoryView = plus;
+    return cell;
+}
+
+- (void)includeAtIndexPath:(NSIndexPath *)indexPath
+{
+    if ((NSUInteger)indexPath.row >= _apps.count) return;
+    NSDictionary<NSString *, NSString *> *app = _apps[(NSUInteger)indexPath.row];
+    wq_set_app_excluded(app[@"bundleID"], nil, NO);
+}
+
+- (void)tableView:(UITableView *)tableView didSelectRowAtIndexPath:(NSIndexPath *)indexPath
+{
+    [tableView deselectRowAtIndexPath:indexPath animated:YES];
+    [self includeAtIndexPath:indexPath];
+}
+
+- (UISwipeActionsConfiguration *)tableView:(UITableView *)tableView trailingSwipeActionsConfigurationForRowAtIndexPath:(NSIndexPath *)indexPath
+{
+    UIContextualAction *include = [UIContextualAction contextualActionWithStyle:UIContextualActionStyleNormal
+        title:WQLocalized(@"Include") handler:^(UIContextualAction *__unused a, UIView *__unused v, void (^done)(BOOL)) {
+        done(YES);
+        [self includeAtIndexPath:indexPath];
+    }];
+    include.backgroundColor = UIColor.systemGreenColor;
+    return [UISwipeActionsConfiguration configurationWithActions:@[include]];
+}
+
+@end
+
+UIViewController *wq_excluded_apps_controller(void)
+{
+    return [WQExcludedAppsViewController new];
+}

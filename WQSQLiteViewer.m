@@ -789,7 +789,7 @@ static BOOL wq_sqlite_bind_typed(sqlite3_stmt *stmt, int index, NSString *text, 
     NSString *dir = [[NSTemporaryDirectory() stringByAppendingPathComponent:@"wq-sqlite-export"]
                      stringByAppendingPathComponent:NSUUID.UUID.UUIDString];
     if (![NSFileManager.defaultManager createDirectoryAtPath:dir withIntermediateDirectories:YES attributes:nil error:nil]) {
-        wq_alert(self, @"Cannot export", WQLocalized(@"cannot create the CSV file"));
+        wq_alert(self, @"Cannot export", @"cannot create the CSV file");
         return;
     }
     if (!_exportDirs) _exportDirs = [NSMutableArray new];
@@ -979,7 +979,7 @@ static int wq_sqlite_edit_authorizer(void *__unused context, int action, const c
                 if (cancellation.isCancelled && !committed) return;
                 if (error) { wq_alert(self, @"Cannot run", error); return; }
                 if (committed) {
-                    wq_alert(self, @"Done", WQLocalizedFormat(@"%lld rows changed in the copy. Save on the database screen writes them to the app.", changed));
+                    wq_alert(self, @"Done", WQVerbatim(WQLocalizedFormat(@"%lld rows changed in the copy. Save on the database screen writes them to the app.", changed)));
                     return;
                 }
                 WQSQLiteRowsViewController *rows = [[WQSQLiteRowsViewController alloc]

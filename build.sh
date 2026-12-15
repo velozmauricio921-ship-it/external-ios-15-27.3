@@ -188,6 +188,13 @@ if [[ -d "$ROOT/Resources/Preloaded" ]]; then
     mkdir -p "$APP/Preloaded"
     cp -R "$ROOT/Resources/Preloaded/." "$APP/Preloaded/"
 fi
+# The commit the build comes from, so a Log names the exact build: every
+# preview shares one version and build number. "+" marks local changes.
+BUILD_COMMIT=$(git -C "$ROOT" rev-parse --short=7 HEAD 2>/dev/null || true)
+if [[ -n "$BUILD_COMMIT" ]]; then
+    git -C "$ROOT" diff --quiet HEAD -- 2>/dev/null || BUILD_COMMIT="$BUILD_COMMIT+"
+    /usr/libexec/PlistBuddy -c "Add :WQBuildCommit string $BUILD_COMMIT" "$APP/Info.plist" >/dev/null
+fi
 plutil -convert binary1 "$APP/Info.plist"
 codesign -f -s - --entitlements "$ENTITLEMENTS" "$APP"
 

@@ -278,6 +278,23 @@ static const WQLSLayout kWQLSLayouts[] = {
     { "27.3b", 0x25c, 0x0c, 0x6c, 0x70, 0x78, 0x00, 0x134, 0x04, 0x58 },
     { "27.3c", 0x25c, 0x0c, 0x6c, 0x70, 0x78, 0x00, 0x0f0, 0x00, 0x6c },
     { "27.3d", 0x25c, 0x0c, 0x6c, 0x70, 0x78, 0x00, 0x0f0, 0x04, 0x6c },
+    // iOS 18.5 (22F76, worked out from the store on an iPhone 16 Pro Max):
+    // 0x230-byte app records (bundle id +0x0c, container +0x60, a name
+    // matching Apple's apps at +0x6c) and 0xec-byte plugin records (bundle id
+    // +0x0c, container +0x60). A separate display name field isn't known, so
+    // the name is used for both; the .app path is assumed at +0x00 as on 26
+    // and 27 (only .app paths are taken from it).
+    { "18.5",  0x230, 0x0c, 0x60, 0x6c, 0x6c, 0x00, 0x0ec, 0x0c, 0x60 },
+    // iOS 16.4 (20E247, worked out on an iPhone 14 Pro Max): the same
+    // fields as 18.5 in shorter records, 0x21c bytes for apps and 0xe8 for
+    // plugins.
+    { "16.4",  0x21c, 0x0c, 0x60, 0x6c, 0x6c, 0x00, 0x0e8, 0x0c, 0x60 },
+    // iOS 17.3.1 (21D61, worked out on an iPhone 15 Pro Max): the same
+    // fields again, 0x228-byte app records and 0xe8-byte plugin records.
+    { "17.3",  0x228, 0x0c, 0x60, 0x6c, 0x6c, 0x00, 0x0e8, 0x0c, 0x60 },
+    // iPadOS 17.7.11 (21H461, worked out on an iPad): 0x22c-byte app
+    // records, plugin records as on 16.4 and 17.3.
+    { "17.7",  0x22c, 0x0c, 0x60, 0x6c, 0x6c, 0x00, 0x0e8, 0x0c, 0x60 },
 };
 static const size_t kWQLSLayoutCount = sizeof(kWQLSLayouts) / sizeof(kWQLSLayouts[0]);
 static const size_t kWQLSMaxRecordSize = 0x25c;
@@ -436,6 +453,29 @@ static NSMutableData *wq_ls_container_path_refs(const uint8_t *b, size_t n)
     return refData;
 }
 
+// The distinct data container folders the store names, read from the path
+// strings themselves (so independent of any layout and of which strings a
+// layout decoded): many paths are stored more than once.
+static NSSet<NSString *> *wq_ls_container_folders(const uint8_t *b, size_t n)
+{
+    NSMutableSet<NSString *> *folders = [NSMutableSet new];
+    static const char needle[] = "/var/mobile/Containers/Data/";
+    const size_t needleLen = sizeof(needle) - 1;
+    const uint8_t *cursor = b, *end = b + n;
+    while (cursor < end && folders.count < 20000) {
+        const uint8_t *hit = memmem(cursor, (size_t)(end - cursor), needle, needleLen);
+        if (!hit) break;
+        cursor = hit + needleLen;
+        const uint8_t *start = hit;
+        if ((size_t)(hit - b) >= 8 && memcmp(hit - 8, "/private", 8) == 0) start = hit - 8;
+        size_t o = (size_t)(start - b);
+        if (o < 8 || o % 4) continue;
+        NSString *path = wq_ls_clean_path(wq_cs_string(b, n, o - 8));
+        if (path && wq_is_data_container_path(path)) [folders addObject:path];
+    }
+    return folders;
+}
+
 // The layout hint is diagnostics only: it must stay cheap whatever the store
 // holds (a malformed one can repeat path references everywhere).
 static const NSUInteger kWQLSMaxVoteMatches = 32768;       // references examined
@@ -481,15 +521,22 @@ NSUInteger wq_ls_test_layout_vote_steps(NSData *data, BOOL *cutOff, NSUInteger *
 }
 #endif
 
+// `folders` is the number of distinct container folders the paths name, or
+// 0 when unknown: the store keeps several copies of many paths (on iOS 26 in
+// two tables and with or without a trailing slash), so 1157 "of 1470 paths"
+// on 26.7.1 was 1159 of 1194 folders.
 static void wq_ls_log_summary(const uint8_t *b, size_t n, NSData *refData, NSString *layout, NSUInteger bundleRecords,
-                              NSUInteger pluginRecords, NSUInteger names, NSUInteger mapped)
+                              NSUInteger pluginRecords, NSUInteger names, NSUInteger mapped, NSUInteger folders)
 {
     NSUInteger pathCount = refData.length / sizeof(uint32_t);
     const uint32_t *refs = refData.bytes;
-    wq_log(@"names: store %.1f MB, layout %@: %lu bundle and %lu plugin records, %lu names, %lu of %lu container paths mapped",
+    NSUInteger total = folders ?: pathCount;
+    wq_log(@"names: store %.1f MB, layout %@: %lu bundle and %lu plugin records, %lu names, %lu of %lu container %@ mapped",
            n / 1048576.0, layout, (unsigned long)bundleRecords, (unsigned long)pluginRecords, (unsigned long)names,
-           (unsigned long)mapped, (unsigned long)pathCount);
-    if (!pathCount || mapped * 2 >= pathCount) return;
+           (unsigned long)mapped, (unsigned long)total, folders ? @"folders" : @"paths");
+    // The hint also for a layout that maps most but not all of them, where a
+    // second record type may be missing.
+    if (!total || mapped * 20 >= total * 19) return;
 
     BOOL cutOff = NO;
     NSCountedSet<NSNumber *> *votes = wq_ls_layout_votes(b, n, refs, pathCount, NULL, &cutOff);
@@ -980,7 +1027,7 @@ static BOOL wq_parse_ls_store(NSData *data, NSDictionary **displayOut,
     }
     if (!anyRecords) {
         NSData *refs = wq_ls_container_path_refs(b, n);
-        wq_ls_log_summary(b, n, refs, @"none", 0, anyPlugins, 0, 0);
+        wq_ls_log_summary(b, n, refs, @"none", 0, anyPlugins, 0, 0, 0);
         NSDictionary *autoContainers = nil, *autoDisplay = nil;
         NSString *autoDescription = nil;
         if (wq_ls_auto_layout(b, n, heap, refs, &autoContainers, &autoDisplay, &autoDescription)) {
@@ -1090,13 +1137,40 @@ static BOOL wq_parse_ls_store(NSData *data, NSDictionary **displayOut,
     }
     if (newSummary && samples.count) wq_log(@"names: sample: %@", [samples componentsJoinedByString:@", "]);
     NSData *pathRefs = wq_ls_container_path_refs(b, n);
-    if (newSummary) wq_ls_log_summary(b, n, pathRefs, @(kWQLSLayouts[chosen].label), layoutRecs[chosen].length / (5 * sizeof(uint32_t)),
-                      layoutPlugins[chosen].length / (2 * sizeof(uint32_t)), display.count, containers.count);
+    NSUInteger storePaths = pathRefs.length / sizeof(uint32_t);
+    // Distinct folders, and which kind the chosen layout leaves out (counts
+    // only, no paths), for the Log and for the check below.
+    NSUInteger folders = 0, missedApps = 0, missedPlugins = 0, missedOther = 0, appFolders = 0;
+    for (NSString *p in wq_ls_container_folders(b, n)) {
+        folders++;
+        BOOL app = [p containsString:@"/Data/Application/"];
+        if (app) appFolders++;
+        if (containers[p]) continue;
+        if (app) missedApps++;
+        else if ([p containsString:@"/Data/PluginKitPlugin/"]) missedPlugins++;
+        else missedOther++;
+    }
+    if (newSummary) {
+        wq_ls_log_summary(b, n, pathRefs, @(kWQLSLayouts[chosen].label), layoutRecs[chosen].length / (5 * sizeof(uint32_t)),
+                          layoutPlugins[chosen].length / (2 * sizeof(uint32_t)), display.count, containers.count, folders);
+    }
     // A layout that maps only a small part of the container paths in the store
     // is the wrong one (its names are wrong too): don't use the store at all,
     // so the app list falls back to the scan instead of showing a few apps.
-    NSUInteger storePaths = pathRefs.length / sizeof(uint32_t);
     BOOL knownFails = storePaths >= 20 && containers.count * 2 < storePaths;
+    // Nor one that matches plugin folders but not a single app folder: a
+    // release whose plugin records share their size with a known one and
+    // whose app records don't (iPadOS 17.7.11 took 16.4's 0xe8 plugin records,
+    // 648 of 881 folders, and found no app and no name).
+    if (!knownFails && appFolders >= 10 && missedApps == appFolders) {
+        knownFails = YES;
+        if (newSummary)
+            wq_log(@"names: layout %s matches no app folder (%lu in the store); not used", kWQLSLayouts[chosen].label,
+                   (unsigned long)appFolders);
+    }
+    if (newSummary && !knownFails && folders && containers.count * 20 < folders * 19)
+        wq_log(@"names: layout %s leaves out %lu app, %lu plugin and %lu other container folders",
+               kWQLSLayouts[chosen].label, (unsigned long)missedApps, (unsigned long)missedPlugins, (unsigned long)missedOther);
 #ifdef WQ_LS_TESTING
     if (wq_ls_test_known_layouts_off) knownFails = YES;
 #endif

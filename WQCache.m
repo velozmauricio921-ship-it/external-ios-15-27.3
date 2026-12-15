@@ -51,6 +51,7 @@ static NSArray<NSString *> *WQCacheCrashLogCandidates(void)
 @property (nonatomic) BOOL tempKnown;
 @property (nonatomic) BOOL limited;
 @property (nonatomic) BOOL crashLogs;
+@property (nonatomic) BOOL wasExcluded;   // so including it again can select it
 @property (nonatomic, copy) NSString *containerPath;
 @property (nonatomic) BOOL containerIdentityKnown;
 @property (nonatomic) dev_t containerDevice;
@@ -129,8 +130,10 @@ static NSString *WQCacheCustomPaths(NSArray<WQCacheItem *> *items)
 {
     NSMutableArray *paths = [NSMutableArray new];
     for (WQCacheItem *item in items) {
-        if (item.customRelative)
-            [paths addObject:[NSString stringWithFormat:@"%@ · %@", item.bundleID, item.customRelative]];
+        if (!item.customRelative.length) continue;
+        NSString *owner = item.bundleID.length ? item.bundleID : item.name;
+        [paths addObject:owner.length ? [NSString stringWithFormat:@"%@ · %@", owner, item.customRelative]
+                                      : item.customRelative];
     }
     return [paths componentsJoinedByString:@"\n"];
 }
@@ -551,7 +554,7 @@ static NSString *WQCacheSelectionKey(WQCacheItem *item)
     NSString *_status;   // scan / clean progress, nil when idle
     NSString *_listNote; // what the navigation prompt would say, where the tab bar covers it
     NSString *_result;   // last clean result
-    BOOL _scanning, _cleaning, _scanLimited, _cleanRequiresRescan;
+    BOOL _scanning, _cleaning, _cleanRequiresRescan;
     // A refresh asked for while cleaning runs once the cleaning has ended:
     // a scan must not replace the list (or the Stop button) under it.
     BOOL _refreshAfterClean, _rescanAfterClean;
@@ -667,6 +670,7 @@ static NSString *WQCacheSelectionKey(WQCacheItem *item)
     _scanTask = [WQScanTask taskNamed:@"clean"];
     [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(scanTaskChanged:) name:WQScanTaskChangedNotification object:_scanTask];
     [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(storeIconsChanged:) name:WQStoreIconsChangedNotification object:nil];
+    [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(excludedAppsChanged) name:WQExcludedAppsChangedNotification object:nil];
     // A resized iPad window moves the tab bar between top and bottom, and
     // with it the place for the "Last scanned" line.
     if (@available(iOS 17.0, *)) {
@@ -715,14 +719,36 @@ static NSString *WQCacheSelectionKey(WQCacheItem *item)
 
 - (void)rebuildVisibleItems
 {
-    if (!_query.length) {
-        _visibleItems = _items;
-        return;
+    // Excluded apps (Settings → Excluded Apps) are neither shown nor cleaned:
+    // Clean takes the selected rows, so theirs are deselected here.
+    NSMutableArray<WQCacheItem *> *shown = [NSMutableArray new];
+    for (WQCacheItem *it in _items) {
+        if (!it.crashLogs && wq_app_excluded(it.bundleID)) {
+            it.selected = NO;
+            it.wasExcluded = YES;
+            continue;
+        }
+        if (_query.length && ![it.name localizedCaseInsensitiveContainsString:_query] &&
+            !(it.bundleID && [it.bundleID localizedCaseInsensitiveContainsString:_query])) continue;
+        [shown addObject:it];
     }
-    _visibleItems = [_items filteredArrayUsingPredicate:[NSPredicate predicateWithBlock:^BOOL(WQCacheItem *it, NSDictionary *__unused b) {
-        return [it.name localizedCaseInsensitiveContainsString:self->_query] ||
-               (it.bundleID && [it.bundleID localizedCaseInsensitiveContainsString:self->_query]);
-    }]];
+    _visibleItems = shown;
+}
+
+- (void)excludedAppsChanged
+{
+    for (WQCacheItem *it in _items) {
+        if (!it.wasExcluded || it.crashLogs || wq_app_excluded(it.bundleID)) continue;
+        // Included again: selected as a fresh scan would select it, which
+        // keeps a row the user unchecked by hand unchecked (the same rule as
+        // in scanTaskChanged).
+        it.wasExcluded = NO;
+        it.selected = !it.limited && (!it.customRelative || it.customAutoSelect) &&
+            ![_handDeselected containsObject:WQCacheSelectionKey(it)];
+    }
+    [self rebuildVisibleItems];
+    [self.tableView reloadData];
+    [self updateButtons];
 }
 
 - (void)updateSearchResultsForSearchController:(UISearchController *)searchController
@@ -877,7 +903,6 @@ static NSString *WQCacheSelectionKey(WQCacheItem *item)
     _scanning = YES;
     _scanProgress = 0;
     _scanBytes = 0;
-    _scanLimited = NO;
     _cleanRequiresRescan = NO;
     _result = nil;
     [self updateButtons];
@@ -1038,7 +1063,8 @@ static NSString *WQCacheSelectionKey(WQCacheItem *item)
                     item.limited = YES;
                     missingIdentities++;
                 }
-                item.selected = !item.limited;
+                item.wasExcluded = wq_app_excluded(bid);
+                item.selected = !item.limited && !item.wasExcluded;
                 [items addObject:item];
             }
         }
@@ -1286,6 +1312,10 @@ static NSString *WQCacheSelectionKey(WQCacheItem *item)
     // Not during a scan or clean: the browser would show a tree that changes underneath it.
     if (indexPath.section == 0 || _scanning || _cleaning) return nil;
     WQCacheItem *item = self.visibleItems[(NSUInteger)indexPath.row];
+    // Rows restored from a damaged journal can lack targets; the menu indexes
+    // them without the validation that cleaning does, so refuse it here.
+    if (item.targets.count == 0) return nil;
+    if (!item.customRelative && !item.crashLogs && item.targets.count != 2) return nil;
     __weak typeof(self) weakSelf = self;
     return [UIContextMenuConfiguration configurationWithIdentifier:nil previewProvider:nil
                                                     actionProvider:^UIMenu *(NSArray<UIMenuElement *> *__unused suggested) {
@@ -1322,6 +1352,15 @@ static NSString *WQCacheSelectionKey(WQCacheItem *item)
                                               identifier:nil handler:^(UIAction *__unused a) {
                 [weakSelf openFolder:caches.stringByDeletingLastPathComponent.stringByDeletingLastPathComponent title:item.name];
             }]];
+        }
+        if (item.bundleID.length && !item.crashLogs) {
+            NSString *bundleID = item.bundleID;
+            // The app's name, not a custom target's: Exclude covers all its rows.
+            NSString *appName = item.customRelative ? (wq_display_name(bundleID) ?: bundleID) : item.name;
+            UIAction *exclude = [UIAction actionWithTitle:WQLocalizedNullable(@"Exclude") image:[UIImage systemImageNamed:@"eye.slash"] identifier:nil
+                                                  handler:^(UIAction *__unused a) { wq_set_app_excluded(bundleID, appName, YES); }];
+            exclude.subtitle = WQLocalized(@"Hide in Apps and the Cache Cleaner");
+            [actions addObject:exclude];
         }
         if (item.bundleID.length) {
             NSString *bundleID = item.bundleID;
@@ -1453,7 +1492,6 @@ static NSString *WQCacheSelectionKey(WQCacheItem *item)
             dispatch_async(dispatch_get_main_queue(), ^{
                 self->_cleaning = NO;
                 self->_cleanCancellation = nil;
-                self->_scanLimited = YES;
                 self->_cleanRequiresRescan = YES;
                 self->_status = nil;
                 BOOL rescanned = [self rescanAfterClean:NO];
@@ -1507,7 +1545,6 @@ static NSString *WQCacheSelectionKey(WQCacheItem *item)
                 return;
             }
             if (validationFailure) {
-                self->_scanLimited = YES;
                 self->_cleanRequiresRescan = YES;
                 self->_status = nil;
                 BOOL rescanned = [self rescanAfterClean:NO];

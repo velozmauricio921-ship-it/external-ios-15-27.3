@@ -4,6 +4,7 @@
 //
 
 #import "WQMediaStream.h"
+#import "WQLocalization.h"
 #import <UniformTypeIdentifiers/UniformTypeIdentifiers.h>
 #import <objc/runtime.h>
 #import <sys/stat.h>
@@ -89,7 +90,7 @@ static char kWQMediaStreamKey;
     if (context != &kWQMediaStreamKey) { [super observeValueForKeyPath:keyPath ofObject:object change:change context:context]; return; }
     AVPlayerItem *item = object;
     if (item.status != AVPlayerItemStatusFailed) return;
-    NSString *reason = item.error.localizedDescription ?: @"the player failed";
+    NSString *reason = item.error.localizedDescription ?: WQLocalized(@"the player failed");
     NSError *underlying = item.error.userInfo[NSUnderlyingErrorKey];
     if (underlying) reason = [reason stringByAppendingFormat:@" (%@ %ld)", underlying.domain, (long)underlying.code];
     [self failOnce:reason];
@@ -140,7 +141,7 @@ static char kWQMediaStreamKey;
             NSData *chunk = [self dataForOffset:(unsigned long long)offset length:length error:&error];
             if (!chunk.length) {
                 if (request.isCancelled || request.isFinished) return;
-                NSString *reason = error ?: @"The file could not be read";
+                NSString *reason = error ?: WQLocalized(@"The file could not be read");
                 [request finishLoadingWithError:[NSError errorWithDomain:@"WQMediaStream" code:1
                     userInfo:@{NSLocalizedDescriptionKey: reason}]];
                 // Don't wait for the player to give up (it may retry or
@@ -195,7 +196,7 @@ static BOOL WQMediaSameGeneration(const struct stat *a, const struct stat *b)
 
 - (NSData *)readOffset:(unsigned long long)offset length:(NSUInteger)length error:(NSString **)error
 {
-    if (offset > _size) { if (error) *error = @"read past the end of the file"; return nil; }
+    if (offset > _size) { if (error) *error = WQLocalized(@"read past the end of the file"); return nil; }
     NSUInteger want = (NSUInteger)MIN((unsigned long long)length, _size - offset);
     NSMutableData *data = [NSMutableData dataWithLength:want];
     NSUInteger got = 0;
@@ -209,10 +210,10 @@ static BOOL WQMediaSameGeneration(const struct stat *a, const struct stat *b)
     // After the read: a change before or during it shows up here.
     struct stat now;
     if (fstat(_fd, &now) != 0 || !WQMediaSameGeneration(&_origin, &now)) {
-        if (error) *error = @"the file changed while it was playing";
+        if (error) *error = WQLocalized(@"the file changed while it was playing");
         return nil;
     }
-    if (got != want) { if (error) *error = @"the file is shorter than when it was opened"; return nil; }
+    if (got != want) { if (error) *error = WQLocalized(@"the file is shorter than when it was opened"); return nil; }
     return data;
 }
 

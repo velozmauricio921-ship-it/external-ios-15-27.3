@@ -1,5 +1,4 @@
 #import "WQCrash.h"
-#import <execinfo.h>
 #import <fcntl.h>
 #import <mach-o/dyld.h>
 #import <signal.h>
@@ -45,7 +44,9 @@ NSString *wq_crash_take_report(NSString *dir)
 
 #pragma mark - Writing from a signal handler
 
-// Only write(2) and plain memory here: no malloc, no locks, no Objective-C.
+// Only write(2), plain memory and the signal context here: no malloc, no
+// locks, no Objective-C. backtrace() is not async-signal-safe, so the PC/LR
+// and frame/stack pointers are taken from the signal context instead.
 static void wq_crash_write(const char *text)
 {
     size_t left = strlen(text);
@@ -101,9 +102,25 @@ static void wq_crash_signal(int signal, siginfo_t *info, void *__unused context)
             wq_crash_write_hex((uintptr_t)info->si_addr);
         }
         wq_crash_write("\nStack of the crashed thread:\n");
-        void *frames[64];
-        int count = backtrace(frames, 64);
-        backtrace_symbols_fd(frames, count, gCrashFD);
+        // The faulting registers, not a symbolic stack: walking the stack here
+        // can allocate, which is not safe in a signal handler.
+        ucontext_t *uc = context;
+#if defined(__arm64__)
+        if (uc) {
+            wq_crash_write("pc "); wq_crash_write_hex((uintptr_t)uc->uc_mcontext->__ss.__pc);
+            wq_crash_write(" lr "); wq_crash_write_hex((uintptr_t)uc->uc_mcontext->__ss.__lr);
+            wq_crash_write(" fp "); wq_crash_write_hex((uintptr_t)uc->uc_mcontext->__ss.__fp);
+            wq_crash_write(" sp "); wq_crash_write_hex((uintptr_t)uc->uc_mcontext->__ss.__sp);
+            wq_crash_write("\n");
+        }
+#elif defined(__x86_64__)
+        if (uc) {
+            wq_crash_write("rip "); wq_crash_write_hex((uintptr_t)uc->uc_mcontext->__ss.__rip);
+            wq_crash_write(" rbp "); wq_crash_write_hex((uintptr_t)uc->uc_mcontext->__ss.__rbp);
+            wq_crash_write(" rsp "); wq_crash_write_hex((uintptr_t)uc->uc_mcontext->__ss.__rsp);
+            wq_crash_write("\n");
+        }
+#endif
         fsync(gCrashFD);
     }
     // The handlers from before (a host app's, or the default that ends the

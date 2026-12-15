@@ -6,6 +6,7 @@
 #include <fcntl.h>
 #include <stdio.h>
 #include <sys/file.h>
+#include <sys/param.h>
 #include <sys/stat.h>
 #include <unistd.h>
 
@@ -23,8 +24,62 @@ static inline NSString *WQCanonicalVarPath(NSString *path)
     return path;
 }
 
-static inline int WQOpenDirectoryNoLinksFlags(NSString *path, int flags)
+// What WQOpenDirectoryNoLinksReport tells its caller about how it got there.
+typedef struct {
+    int walkError;        // errno of the refused step, 0 if the walk went through
+    BOOL singleOpen;      // reached by WQOpenDirectoryChecked instead
+} WQNoLinksReport;
+
+#ifdef WQ_ACCESS_SAFETY_TESTING
+// Tests: refuse the walk at this component, as iOS 15's kernel does.
+static NSString *WQTestRefusedComponent;
+#endif
+
+static inline BOOL WQWalkRefused(int err)
 {
+    // EINVAL: a kernel that rejects O_SEARCH outright.
+    return err == EPERM || err == EACCES || err == EINVAL;
+}
+
+// Opens a directory in one call and proves afterwards that no link was
+// followed: the opened directory's own path (F_GETPATH) must be exactly the
+// requested one. A symlink anywhere along the way gives a different path.
+// For kernels where the component walk below is refused: iOS 15 has no
+// O_SEARCH, so each ancestor is opened for reading, which the sandbox refuses
+// for the container parents, while a single open only needs to look them up.
+static inline int WQOpenDirectoryChecked(NSString *path, int flags)
+{
+    path = WQCanonicalVarPath(path);
+    if (![path hasPrefix:@"/"] || [path rangeOfString:@"\0"].location != NSNotFound) { errno = EINVAL; return -1; }
+    NSMutableArray<NSString *> *parts = [NSMutableArray array];
+    for (NSString *part in [path componentsSeparatedByString:@"/"]) {
+        if (!part.length) continue;
+        if ([part isEqualToString:@"."] || [part isEqualToString:@".."]) { errno = EINVAL; return -1; }
+        [parts addObject:part];
+    }
+    NSString *wanted = [@"/" stringByAppendingString:[parts componentsJoinedByString:@"/"]];
+    int mode = (flags == O_SEARCH) ? O_SEARCH : flags;
+    int fd = open(wanted.fileSystemRepresentation, mode | O_DIRECTORY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC);
+    if (fd < 0 && mode == O_SEARCH && WQWalkRefused(errno))
+        fd = open(wanted.fileSystemRepresentation, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC);
+    if (fd < 0) return -1;
+    char real[MAXPATHLEN];
+    if (fcntl(fd, F_GETPATH, real) != 0) { int err = errno; close(fd); errno = err; return -1; }
+    NSString *got = [NSFileManager.defaultManager stringWithFileSystemRepresentation:real length:strlen(real)];
+    if (!got || ![got.precomposedStringWithCanonicalMapping isEqualToString:wanted.precomposedStringWithCanonicalMapping]) {
+        close(fd);
+        errno = ELOOP;
+        return -1;
+    }
+    return fd;
+}
+
+// Walks every component from "/" without following links. When a step is
+// refused (see WQOpenDirectoryChecked), opens the whole path in one checked
+// call instead; the report says which way it went.
+static inline int WQOpenDirectoryNoLinksReport(NSString *path, int flags, WQNoLinksReport *report)
+{
+    if (report) *report = (WQNoLinksReport){0};
     path = WQCanonicalVarPath(path);
     if (![path hasPrefix:@"/"] || [path rangeOfString:@"\0"].location != NSNotFound) { errno = EINVAL; return -1; }
     // Ancestors need traversal, not enumeration. A file/folder-specific sandbox
@@ -35,9 +90,18 @@ static inline int WQOpenDirectoryNoLinksFlags(NSString *path, int flags)
         if (!part.length) continue;
         if ([part isEqualToString:@"."] || [part isEqualToString:@".."]) { close(fd); errno = EINVAL; return -1; }
         int next = openat(fd, part.fileSystemRepresentation, O_SEARCH | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC);
+#ifdef WQ_ACCESS_SAFETY_TESTING
+        if (next >= 0 && [part isEqualToString:WQTestRefusedComponent]) { close(next); next = -1; errno = EPERM; }
+#endif
         int err = errno;
         close(fd);
-        if (next < 0) { errno = err; return -1; }
+        if (next < 0) {
+            if (!WQWalkRefused(err)) { errno = err; return -1; }
+            int single = WQOpenDirectoryChecked(path, flags);
+            if (single < 0) { errno = err; return -1; }
+            if (report) *report = (WQNoLinksReport){ .walkError = err, .singleOpen = YES };
+            return single;
+        }
         fd = next;
     }
     if (flags == O_SEARCH) return fd;
@@ -46,6 +110,11 @@ static inline int WQOpenDirectoryNoLinksFlags(NSString *path, int flags)
     close(fd);
     if (result < 0) errno = err;
     return result;
+}
+
+static inline int WQOpenDirectoryNoLinksFlags(NSString *path, int flags)
+{
+    return WQOpenDirectoryNoLinksReport(path, flags, NULL);
 }
 
 static inline int WQOpenDirectoryNoLinks(NSString *path)
@@ -372,6 +441,40 @@ static inline BOOL WQAbsolutePathGrammar(NSString *path)
     return YES;
 }
 
+// The second half of WQCreateDirectoriesNoLinksMode when its walk is refused:
+// opens the deepest existing folder of `path` with WQOpenDirectoryChecked,
+// then creates the rest one component at a time below it, as the walk does.
+static inline int WQCreateDirectoriesCheckedMode(NSString *path, mode_t mode, int walkError)
+{
+    NSArray<NSString *> *parts = [[path componentsSeparatedByString:@"/"] filteredArrayUsingPredicate:
+                                  [NSPredicate predicateWithFormat:@"length > 0"]];
+    NSUInteger have = parts.count;
+    int fd = -1;
+    for (;;) {
+        NSString *prefix = [@"/" stringByAppendingString:[[parts subarrayWithRange:NSMakeRange(0, have)] componentsJoinedByString:@"/"]];
+        fd = WQOpenDirectoryChecked(prefix, O_SEARCH);
+        if (fd >= 0) break;
+        if (errno != ENOENT || have == 0) { errno = walkError; return -1; }
+        have--;
+    }
+    for (NSUInteger i = have; i < parts.count; i++) {
+        const char *part = parts[i].fileSystemRepresentation;
+        if (mkdirat(fd, part, mode) != 0 && errno != EEXIST) { int err = errno; close(fd); errno = err; return -1; }
+        if (!WQSyncDirectory(fd)) { int err = errno; close(fd); errno = err; return -1; }
+        int next = openat(fd, part, O_SEARCH | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC);
+        if (next < 0 && WQWalkRefused(errno)) next = openat(fd, part, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC);
+        int err = errno;
+        close(fd);
+        if (next < 0) { errno = err; return -1; }
+        fd = next;
+    }
+    int result = openat(fd, ".", O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC);
+    int err = errno;
+    close(fd);
+    if (result < 0) errno = err;
+    return result;
+}
+
 static inline int WQCreateDirectoriesNoLinksMode(NSString *path, mode_t mode)
 {
     path = WQCanonicalVarPath(path);
@@ -381,6 +484,16 @@ static inline int WQCreateDirectoriesNoLinksMode(NSString *path, mode_t mode)
     for (NSString *part in [path componentsSeparatedByString:@"/"]) {
         if (!part.length) continue;
         int next = openat(fd, part.fileSystemRepresentation, O_SEARCH | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC);
+#ifdef WQ_ACCESS_SAFETY_TESTING
+        if (next >= 0 && [part isEqualToString:WQTestRefusedComponent]) { close(next); next = -1; errno = EPERM; }
+#endif
+        if (next < 0 && WQWalkRefused(errno)) {
+            // Refused on the way down (iOS 15): continue from the deepest
+            // folder that already exists, opened in one checked call.
+            int err = errno;
+            close(fd);
+            return WQCreateDirectoriesCheckedMode(path, mode, err);
+        }
         if (next < 0 && errno == ENOENT) {
             if (mkdirat(fd, part.fileSystemRepresentation, mode) != 0 && errno != EEXIST) { int err = errno; close(fd); errno = err; return -1; }
             if (!WQSyncDirectory(fd)) { int err = errno; close(fd); errno = err; return -1; }
