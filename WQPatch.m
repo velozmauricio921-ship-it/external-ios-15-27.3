@@ -737,7 +737,10 @@ typedef NS_ENUM(NSInteger, WQPatchPickerMode) { WQPatchPickerDM, WQPatchPicker31
         NSDictionary *json = data ? [NSJSONSerialization JSONObjectWithData:data options:0 error:nil] : nil;
         NSArray *packages = [json isKindOfClass:NSDictionary.class] ? json[@"packages"] : nil;
         if (error || http.statusCode < 200 || http.statusCode >= 300 || ![packages isKindOfClass:NSArray.class]) {
-            dispatch_async(dispatch_get_main_queue(), ^{ weakSelf->_serverSyncInFlight = NO; });
+            dispatch_async(dispatch_get_main_queue(), ^{
+                WQPatchViewController *strongSelf = weakSelf;
+                if (strongSelf) strongSelf->_serverSyncInFlight = NO;
+            });
             return;
         }
 
@@ -767,10 +770,18 @@ typedef NS_ENUM(NSInteger, WQPatchPickerMode) { WQPatchPickerDM, WQPatchPicker31
     }
 
     NSDictionary *item = packages[index];
-    NSString *packageID = item[@"id"];
-    NSString *extension = item[@"extension"];
-    NSString *packageName = [item[@"name"] isKindOfClass:NSString.class] ? item[@"name"] : item[@"originalName"];
-    NSString *expectedDigest = [item[@"sha256"] lowercaseString];
+    NSString *packageID = [item[@"id"] isKindOfClass:NSString.class] ? item[@"id"] : nil;
+    NSString *extension = [item[@"extension"] isKindOfClass:NSString.class] ? item[@"extension"] : nil;
+    NSString *packageName = [item[@"name"] isKindOfClass:NSString.class] ? item[@"name"] : nil;
+    if (!packageName.length && [item[@"originalName"] isKindOfClass:NSString.class])
+        packageName = item[@"originalName"];
+    NSString *rawDigest = [item[@"sha256"] isKindOfClass:NSString.class] ? item[@"sha256"] : nil;
+    NSString *expectedDigest = rawDigest.lowercaseString;
+    if (!packageID.length || !extension.length || !expectedDigest.length) {
+        [self syncServerPackages:packages index:index + 1];
+        return;
+    }
+
     NSURL *url = wq_auth_api_endpoint([NSString stringWithFormat:@"api/v1/packages/%@/download", packageID]);
     if (!url) {
         [self syncServerPackages:packages index:index + 1];
@@ -786,7 +797,10 @@ typedef NS_ENUM(NSInteger, WQPatchPickerMode) { WQPatchPickerDM, WQPatchPicker31
     [[[NSURLSession sharedSession] dataTaskWithRequest:request completionHandler:^(NSData *data, NSURLResponse *response, NSError *error) {
         NSHTTPURLResponse *http = [response isKindOfClass:NSHTTPURLResponse.class] ? (NSHTTPURLResponse *)response : nil;
         if (error || http.statusCode != 200 || !data) {
-            dispatch_async(dispatch_get_main_queue(), ^{ [weakSelf syncServerPackages:packages index:index + 1]; });
+            dispatch_async(dispatch_get_main_queue(), ^{
+                WQPatchViewController *strongSelf = weakSelf;
+                if (strongSelf) [strongSelf syncServerPackages:packages index:index + 1];
+            });
             return;
         }
 
@@ -795,7 +809,10 @@ typedef NS_ENUM(NSInteger, WQPatchPickerMode) { WQPatchPickerDM, WQPatchPicker31
         NSMutableString *actualDigest = [NSMutableString stringWithCapacity:CC_SHA256_DIGEST_LENGTH * 2];
         for (NSUInteger i = 0; i < CC_SHA256_DIGEST_LENGTH; i++) [actualDigest appendFormat:@"%02x", digest[i]];
         if (![actualDigest isEqualToString:expectedDigest]) {
-            dispatch_async(dispatch_get_main_queue(), ^{ [weakSelf syncServerPackages:packages index:index + 1]; });
+            dispatch_async(dispatch_get_main_queue(), ^{
+                WQPatchViewController *strongSelf = weakSelf;
+                if (strongSelf) [strongSelf syncServerPackages:packages index:index + 1];
+            });
             return;
         }
 
@@ -828,29 +845,24 @@ typedef NS_ENUM(NSInteger, WQPatchPickerMode) { WQPatchPickerDM, WQPatchPicker31
                 NSDictionary *package = wq_patch_3105_decode(data, nil, &decodeError, &needsPassword);
                 if (package && !needsPassword) {
                     NSMutableDictionary *namedPackage = [package mutableCopy];
-                    if (namedPackage[@"name"] && ![namedPackage[@"name"] isKindOfClass:NSString.class])
-                        namedPackage[@"name"] = nil;
-                    namedPackage[@"serverPackageID"] = packageID;
-                    NSData *json = [NSJSONSerialization dataWithJSONObject:namedPackage options:NSJSONWritingPrettyPrinted error:nil];
-                    if (json) {
-                        NSString *folder = [wq_patch_root() stringByAppendingPathComponent:namedPackage[@"name"].length ? namedPackage[@"name"] : @"3105 Patch"];
-                        NSUInteger suffix = 2;
-                        while ([NSFileManager.defaultManager fileExistsAtPath:folder]) {
-                            folder = [wq_patch_root() stringByAppendingPathComponent:[NSString stringWithFormat:@"%@ %lu", namedPackage[@"name"], (unsigned long)suffix++]];
-                        }
-                        if ([json writeToFile:[folder stringByAppendingPathComponent:@"patch.json"] atomically:YES]) {
-                            success = YES;
-                            [NSFileManager.defaultManager moveItemAtPath:folder toPath:[wq_patch_root() stringByAppendingPathComponent:folder.lastPathComponent] error:nil];
-                        }
+                    if ([item[@"name"] isKindOfClass:NSString.class] && [item[@"name"] length]) {
+                        namedPackage[@"name"] = item[@"name"];
                     }
+                    namedPackage[@"serverPackageID"] = packageID;
+                    NSString *installError = nil;
+                    NSArray<NSString *> *created = wq_patch_3105_install(namedPackage, &installError);
+                    success = created.count > 0;
                 }
             }
             dispatch_async(dispatch_get_main_queue(), ^{
+                WQPatchViewController *strongSelf = weakSelf;
+                if (!strongSelf) return;
                 if (success) {
-                    [weakSelf syncServerPackages:packages index:index + 1];
-                } else {
-                    dispatch_async(dispatch_get_main_queue(), ^{ [weakSelf syncServerPackages:packages index:index + 1]; });
+                    NSMutableSet *imported = [NSMutableSet setWithArray:[NSUserDefaults.standardUserDefaults stringArrayForKey:@"WQServerImportedPackages"] ?: @[]];
+                    [imported addObject:packageID];
+                    [NSUserDefaults.standardUserDefaults setObject:imported.allObjects forKey:@"WQServerImportedPackages"];
                 }
+                [strongSelf syncServerPackages:packages index:index + 1];
             });
         });
     }] resume];
