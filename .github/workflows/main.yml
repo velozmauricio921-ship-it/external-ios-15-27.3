@@ -66,6 +66,7 @@ jobs:
         env:
           WQ_ENTITLEMENTS: ${{ inputs.entitlement_profile == 'hotd0g' && 'entitlements-hotd0g.plist' || 'entitlements.plist' }}
           WQFILES_FINAL_IPA: BAIJ-STORE.ipa
+          WQ_SKIP_PREFLIGHT: "1"
           WQ_AUTH_API_URL: ${{ vars.WQ_AUTH_API_URL || secrets.WQ_AUTH_API_URL }}
           WQ_AUTH_PROFILE_ID: ${{ inputs.auth_profile_id }}
         run: ./build.sh
