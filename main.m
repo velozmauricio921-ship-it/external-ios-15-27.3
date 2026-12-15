@@ -6911,6 +6911,7 @@ static BOOL wq_design_switch_allowed(UIViewController *host, UISwitch *toggle);
         case 1: [self openTab:2]; break;
         case 2: [self goToPath]; break;
         case 3: [self openTab:3]; break;
+        case 4: [self openTab:4]; break;
         default: break;
     }
 }
