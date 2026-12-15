@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Builds WQFiles.ipa (arm64, ad-hoc signed with the App Group entitlement;
+# Builds BAIJ-STORE.ipa (arm64, ad-hoc signed with the App Group entitlement;
 # re-sign with your sideloading tool, keeping an App Group).
 # The app policy is iOS 15.0 or later; the SDK version is intentionally not the
 # deployment target. Set WQFILES_FINAL_IPA to override the publication path.
@@ -8,7 +8,7 @@ set -euo pipefail
 ROOT=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
 cd "$ROOT"
 MINIMUM_IOS_VERSION=15.0
-FINAL_IPA=${WQFILES_FINAL_IPA:-WQFiles.ipa}
+FINAL_IPA=${WQFILES_FINAL_IPA:-BAIJ-STORE.ipa}
 
 # Publish only after the host regression suite passes. The packaged artifact
 # still needs device validation, but this prevents a known-broken source tree
@@ -111,7 +111,7 @@ SWIFT_COMPAT_LIBS="$(dirname "$(dirname "$(xcrun --sdk iphoneos --find swiftc)")
 cat > "$OUT/appintents-protocols.json" <<'JSON'
 ["AppIntent","EntityQuery","AppEntity","TransientEntity","AppEnum","AppShortcutProviding","AppShortcutsProvider","AnyResolverProviding","AppIntentsPackage","DynamicOptionsProvider","_IntentValueRepresentable","_AssistantIntentsProvider","_GenerativeFunctionExtractable","IntentValueQuery","Resolver"]
 JSON
-xcrun --sdk iphoneos swiftc -target "$SWIFT_TARGET" -sdk "$SDK" -module-name WQFiles -parse-as-library -O \
+xcrun --sdk iphoneos swiftc -target "$SWIFT_TARGET" -sdk "$SDK" -module_name WQFiles -parse-as-library -O \
     -swift-version 5 -warnings-as-errors -module-cache-path "$OUT/ModuleCache" -import-objc-header WQShortcuts.h \
     -emit-const-values-path "$OUT/WQShortcutsIntents.swiftconstvalues" \
     -Xfrontend -const-gather-protocols-file -Xfrontend "$OUT/appintents-protocols.json" \
@@ -122,9 +122,18 @@ xcrun --sdk iphoneos clang -fobjc-arc -fmodules -fmodules-cache-path="$OUT/Modul
     -isysroot "$SDK" -Wall -Wextra -Werror -O2 ${WQ_EXTRA_CFLAGS:-} \
     -framework UIKit -framework Foundation -framework Security -framework UniformTypeIdentifiers -framework JavaScriptCore \
     -weak_framework AppIntents \
-    WQCore.m WQAccess.m WQScanTask.m WQLocalization.m WQLaunchServices.m WQUI.m WQSharing.m WQApps.m WQCache.m WQPlistEditor.m WQHexViewer.m WQSQLiteViewer.m WQSQLiteSave.m WQHealth.m WQTrash.m WQArchive.m WQSyntax.m WQMediaStream.m WQWebServer.m WQTheme.m WQInspector.m WQShortcuts.m WQCrash.m WQHotdog.m WQPatchCrypto.m WQPatch.m main.m "$SWIFT_OBJECT" \
+    WQCore.m WQAccess.m WQScanTask.m WQLocalization.m WQLaunchServices.m WQUI.m WQSharing.m WQApps.m WQCache.m WQPlistEditor.m WQHexViewer.m WQSQLiteViewer.m WQSQLiteSave.m WQHealth.m WQTrash.m WQArchive.m WQSyntax.m WQMediaStream.m WQWebServer.m WQTheme.m WQInspector.m WQShortcuts.m WQCrash.m WQHotdog.m WQPatchCrypto.m WQPatch.m WQAuthGate.m main.m "$SWIFT_OBJECT" \
     -L "$SDK/usr/lib/swift" -L "$SWIFT_COMPAT_LIBS" -Xlinker -rpath -Xlinker /usr/lib/swift -lsqlite3 -lz -o "$APP/WQFiles"
+strip -Sx "$APP/WQFiles" 2>/dev/null || true
 cp Info.plist "$APP/Info.plist"
+if [[ -z "${WQ_AUTH_API_URL:-}" ]]; then
+    fail "Authentication API is not configured; set WQ_AUTH_API_URL"
+fi
+if [[ ! "${WQ_AUTH_PROFILE_ID:-}" =~ ^[a-z0-9][a-z0-9_-]{0,39}$ ]]; then
+    fail "Authentication profile is invalid; set WQ_AUTH_PROFILE_ID"
+fi
+/usr/bin/plutil -insert WQAuthAPIBaseURL -string "$WQ_AUTH_API_URL" "$APP/Info.plist"
+/usr/bin/plutil -insert WQAuthProfileID -string "$WQ_AUTH_PROFILE_ID" "$APP/Info.plist"
 # What the Shortcuts app reads to list the actions: without this folder in the
 # app, the Swift code is there but no action shows up.
 SWIFT_TOOLCHAIN=$(dirname "$(dirname "$(dirname "$(xcrun --sdk iphoneos --find swiftc)")")")
@@ -170,8 +179,9 @@ done
 /usr/libexec/PlistBuddy -c "Merge $OUT/icon-info.plist" "$APP/Info.plist" >/dev/null
 [[ "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIcons:CFBundlePrimaryIcon:CFBundleIconName' "$APP/Info.plist")" == AppIcon ]] || \
     fail "Info.plist has no catalog app icon"
-for lproj in "$ROOT"/*.lproj; do
-    [[ -d "$lproj" ]] && cp -R "$lproj" "$APP/"
+# Los idiomas empaquetados se limitan a los siete usados por DM Files.
+for locale in ar de en es it ko zh-Hans; do
+    [[ -d "$ROOT/$locale.lproj" ]] && cp -R "$ROOT/$locale.lproj" "$APP/"
 done
 # The example themes ship in the app (Settings → Theme shows them built in).
 if compgen -G "$ROOT/themes/*.wqtheme" >/dev/null; then

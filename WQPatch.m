@@ -8,6 +8,7 @@
 #import "WQAccess.h"
 #import "WQUI.h"
 #import "WQLaunchServices.h"
+#import "WQAuthGate.h"
 #import <UniformTypeIdentifiers/UniformTypeIdentifiers.h>
 #import <CommonCrypto/CommonCrypto.h>
 #import <Security/Security.h>
@@ -367,7 +368,9 @@ static NSArray<NSString *> *wq_patch_3105_install(NSDictionary *package, NSStrin
             [files addObject:@{ @"source": source, @"target": rules[i][@"relativePath"] }];
         }
 
-        NSDictionary *metadata = @{ @"name": base, @"bundleID": bundle, @"files": files };
+        NSMutableDictionary *metadata = [@{ @"name": base, @"bundleID": bundle, @"files": files } mutableCopy];
+        if ([package[@"serverPackageID"] isKindOfClass:NSString.class])
+            metadata[@"serverPackageID"] = package[@"serverPackageID"];
         NSData *json = [NSJSONSerialization dataWithJSONObject:metadata options:NSJSONWritingPrettyPrinted error:nil];
         if (!json || ![json writeToFile:[folder stringByAppendingPathComponent:@"patch.json"] atomically:YES]) {
             [fm removeItemAtPath:folder error:nil];
@@ -552,6 +555,7 @@ typedef NS_ENUM(NSInteger, WQPatchPickerMode) { WQPatchPickerDM, WQPatchPicker31
 @implementation WQPatchViewController {
     NSArray<NSDictionary *> *_patches;
     WQPatchPickerMode _pickerMode;
+    BOOL _serverSyncInFlight;
 }
 
 - (void)viewDidLoad
@@ -576,7 +580,10 @@ typedef NS_ENUM(NSInteger, WQPatchPickerMode) { WQPatchPickerDM, WQPatchPicker31
     __weak typeof(self) weakSelf = self;
     dispatch_async(wq_io(), ^{
         wq_patch_install_preloaded_packages();
-        dispatch_async(dispatch_get_main_queue(), ^{ [weakSelf reload]; });
+        dispatch_async(dispatch_get_main_queue(), ^{
+            [weakSelf reload];
+            [weakSelf syncServerPackages];
+        });
     });
 }
 
@@ -709,6 +716,144 @@ typedef NS_ENUM(NSInteger, WQPatchPickerMode) { WQPatchPickerDM, WQPatchPicker31
             }
         });
     });
+}
+
+- (void)syncServerPackages
+{
+    if (_serverSyncInFlight) return;
+    NSString *token = wq_auth_access_token();
+    NSURL *url = wq_auth_api_endpoint(@"api/v1/packages");
+    if (!token.length || !url) return;
+    _serverSyncInFlight = YES;
+
+    NSMutableURLRequest *request = [NSMutableURLRequest requestWithURL:url];
+    request.HTTPMethod = @"GET";
+    [request setValue:[@"Bearer " stringByAppendingString:token] forHTTPHeaderField:@"Authorization"];
+    [request setValue:wq_auth_device_id() forHTTPHeaderField:@"X-Device-ID"];
+
+    __weak typeof(self) weakSelf = self;
+    [[[NSURLSession sharedSession] dataTaskWithRequest:request completionHandler:^(NSData *data, NSURLResponse *response, NSError *error) {
+        NSHTTPURLResponse *http = [response isKindOfClass:NSHTTPURLResponse.class] ? (NSHTTPURLResponse *)response : nil;
+        NSDictionary *json = data ? [NSJSONSerialization JSONObjectWithData:data options:0 error:nil] : nil;
+        NSArray *packages = [json isKindOfClass:NSDictionary.class] ? json[@"packages"] : nil;
+        if (error || http.statusCode < 200 || http.statusCode >= 300 || ![packages isKindOfClass:NSArray.class]) {
+            dispatch_async(dispatch_get_main_queue(), ^{ weakSelf->_serverSyncInFlight = NO; });
+            return;
+        }
+
+        NSSet *imported = [NSSet setWithArray:[NSUserDefaults.standardUserDefaults stringArrayForKey:@"WQServerImportedPackages"] ?: @[]];
+        NSMutableArray<NSDictionary *> *pending = [NSMutableArray new];
+        NSCharacterSet *hex = [NSCharacterSet characterSetWithCharactersInString:@"0123456789abcdefABCDEF"];
+        for (id item in packages) {
+            if (![item isKindOfClass:NSDictionary.class]) continue;
+            NSString *packageID = [item[@"id"] isKindOfClass:NSString.class] ? item[@"id"] : nil;
+            NSString *extension = [item[@"extension"] isKindOfClass:NSString.class] ? item[@"extension"] : nil;
+            NSString *digest = [item[@"sha256"] isKindOfClass:NSString.class] ? item[@"sha256"] : nil;
+            NSUUID *uuid = packageID.length ? [[NSUUID alloc] initWithUUIDString:packageID] : nil;
+            if (!uuid || !([extension isEqualToString:@".dm"] || [extension isEqualToString:@".3105"])) continue;
+            if (digest.length != 64 || [digest rangeOfCharacterFromSet:hex.invertedSet].location != NSNotFound) continue;
+            if (![imported containsObject:packageID]) [pending addObject:item];
+        }
+        dispatch_async(dispatch_get_main_queue(), ^{ [weakSelf syncServerPackages:pending index:0]; });
+    }] resume];
+}
+
+- (void)syncServerPackages:(NSArray<NSDictionary *> *)packages index:(NSUInteger)index
+{
+    if (index >= packages.count) {
+        _serverSyncInFlight = NO;
+        [self reload];
+        return;
+    }
+
+    NSDictionary *item = packages[index];
+    NSString *packageID = item[@"id"];
+    NSString *extension = item[@"extension"];
+    NSString *packageName = [item[@"name"] isKindOfClass:NSString.class] ? item[@"name"] : item[@"originalName"];
+    NSString *expectedDigest = [item[@"sha256"] lowercaseString];
+    NSURL *url = wq_auth_api_endpoint([NSString stringWithFormat:@"api/v1/packages/%@/download", packageID]);
+    if (!url) {
+        [self syncServerPackages:packages index:index + 1];
+        return;
+    }
+
+    NSMutableURLRequest *request = [NSMutableURLRequest requestWithURL:url];
+    request.HTTPMethod = @"GET";
+    [request setValue:[@"Bearer " stringByAppendingString:wq_auth_access_token()] forHTTPHeaderField:@"Authorization"];
+    [request setValue:wq_auth_device_id() forHTTPHeaderField:@"X-Device-ID"];
+
+    __weak typeof(self) weakSelf = self;
+    [[[NSURLSession sharedSession] dataTaskWithRequest:request completionHandler:^(NSData *data, NSURLResponse *response, NSError *error) {
+        NSHTTPURLResponse *http = [response isKindOfClass:NSHTTPURLResponse.class] ? (NSHTTPURLResponse *)response : nil;
+        if (error || http.statusCode != 200 || !data) {
+            dispatch_async(dispatch_get_main_queue(), ^{ [weakSelf syncServerPackages:packages index:index + 1]; });
+            return;
+        }
+
+        uint8_t digest[CC_SHA256_DIGEST_LENGTH];
+        CC_SHA256(data.bytes, (CC_LONG)data.length, digest);
+        NSMutableString *actualDigest = [NSMutableString stringWithCapacity:CC_SHA256_DIGEST_LENGTH * 2];
+        for (NSUInteger i = 0; i < CC_SHA256_DIGEST_LENGTH; i++) [actualDigest appendFormat:@"%02x", digest[i]];
+        if (![actualDigest isEqualToString:expectedDigest]) {
+            dispatch_async(dispatch_get_main_queue(), ^{ [weakSelf syncServerPackages:packages index:index + 1]; });
+            return;
+        }
+
+        dispatch_async(dispatch_get_main_queue(), ^{
+            BOOL success = NO;
+            if ([extension isEqualToString:@".dm"]) {
+                NSString *folder = nil;
+                BOOL needsPassword = NO;
+                NSString *cryptoError = wq_dm_read(data, nil, &folder, &needsPassword);
+                if (!cryptoError && !needsPassword && folder) {
+                    NSMutableDictionary *patch = [wq_patch_read(folder, NULL) mutableCopy];
+                    if (patch) {
+                        patch[@"name"] = packageName.length ? packageName : patch[@"name"];
+                        patch[@"serverPackageID"] = packageID;
+                        NSData *json = [NSJSONSerialization dataWithJSONObject:patch options:NSJSONWritingPrettyPrinted error:nil];
+                        if (json) [json writeToFile:[folder stringByAppendingPathComponent:@"patch.json"] atomically:YES];
+                        NSString *destination = [wq_patch_root() stringByAppendingPathComponent:folder.lastPathComponent];
+                        NSUInteger suffix = 2;
+                        while ([NSFileManager.defaultManager fileExistsAtPath:destination])
+                            destination = [wq_patch_root() stringByAppendingPathComponent:[NSString stringWithFormat:@"%@ %lu", folder.lastPathComponent, (unsigned long)suffix++]];
+                        NSError *moveError = nil;
+                        success = [NSFileManager.defaultManager moveItemAtPath:folder toPath:destination error:&moveError];
+                    } else {
+                        [NSFileManager.defaultManager removeItemAtPath:folder.stringByDeletingLastPathComponent error:nil];
+                    }
+                }
+            } else {
+                NSString *decodeError = nil;
+                BOOL needsPassword = NO;
+                NSDictionary *package = wq_patch_3105_decode(data, nil, &decodeError, &needsPassword);
+                if (package && !needsPassword) {
+                    NSMutableDictionary *namedPackage = [package mutableCopy];
+                    if (namedPackage[@"name"] && ![namedPackage[@"name"] isKindOfClass:NSString.class])
+                        namedPackage[@"name"] = nil;
+                    namedPackage[@"serverPackageID"] = packageID;
+                    NSData *json = [NSJSONSerialization dataWithJSONObject:namedPackage options:NSJSONWritingPrettyPrinted error:nil];
+                    if (json) {
+                        NSString *folder = [wq_patch_root() stringByAppendingPathComponent:namedPackage[@"name"].length ? namedPackage[@"name"] : @"3105 Patch"];
+                        NSUInteger suffix = 2;
+                        while ([NSFileManager.defaultManager fileExistsAtPath:folder]) {
+                            folder = [wq_patch_root() stringByAppendingPathComponent:[NSString stringWithFormat:@"%@ %lu", namedPackage[@"name"], (unsigned long)suffix++]];
+                        }
+                        if ([json writeToFile:[folder stringByAppendingPathComponent:@"patch.json"] atomically:YES]) {
+                            success = YES;
+                            [NSFileManager.defaultManager moveItemAtPath:folder toPath:[wq_patch_root() stringByAppendingPathComponent:folder.lastPathComponent] error:nil];
+                        }
+                    }
+                }
+            }
+            dispatch_async(dispatch_get_main_queue(), ^{
+                if (success) {
+                    [weakSelf syncServerPackages:packages index:index + 1];
+                } else {
+                    dispatch_async(dispatch_get_main_queue(), ^{ [weakSelf syncServerPackages:packages index:index + 1]; });
+                }
+            });
+        });
+    }] resume];
 }
 
 @end

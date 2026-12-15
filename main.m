@@ -47,6 +47,7 @@
 #import <AVFoundation/AVFoundation.h>
 #import <objc/runtime.h>
 #import <sys/mount.h>
+#import "WQAuthGate.h"
 
 static BOOL wq_looks_like_uuid(NSString *name)
 {
@@ -256,6 +257,14 @@ static NSString *wq_file_hex_dump(NSData *data, BOOL truncated)
     NSUInteger _syntaxGeneration;
 }
 
+- (instancetype)initWithNibName:(NSString *)nibNameOrNil bundle:(NSBundle *)nibBundleOrNil
+{
+    if ((self = [super initWithNibName:nil bundle:nil])) {
+        self.title = WQLocalizedNullable(@"BAIJ STORE");
+    }
+    return self;
+}
+
 static UIColor *wq_syntax_color(WQSyntaxKind kind)
 {
     switch (kind) {
@@ -327,6 +336,7 @@ static UIColor *wq_syntax_color(WQSyntaxKind kind)
 - (void)viewDidLoad
 {
     [super viewDidLoad];
+    self.title = WQLocalizedNullable(@"WQ Files");
     self.view.backgroundColor = UIColor.systemBackgroundColor;
     _textView = [UITextView new];
     _textView.translatesAutoresizingMaskIntoConstraints = NO;
@@ -7424,53 +7434,8 @@ static void wq_present_go_to_path(UIViewController *host, void (^openFolder)(NSS
 
 - (UIView *)buildFooter
 {
-    UILabel *version = [UILabel new];
-    version.text = wq_app_version_line();
-    // One step above the credits and the empty Favorites hint (Footnote).
-    version.font = [[UIFontMetrics metricsForTextStyle:UIFontTextStyleSubheadline]
-        scaledFontForFont:[UIFont monospacedSystemFontOfSize:15 weight:UIFontWeightRegular]];
-    version.adjustsFontForContentSizeCategory = YES;
-    version.textColor = UIColor.tertiaryLabelColor;
-    version.textAlignment = NSTextAlignmentCenter;
-
-    UIButtonConfiguration *linkCfg = [UIButtonConfiguration plainButtonConfiguration];
-    linkCfg.title = @"GitHub";
-    linkCfg.image = [UIImage systemImageNamed:@"chevron.left.forwardslash.chevron.right"];
-    linkCfg.imagePadding = 4;
-    linkCfg.buttonSize = UIButtonConfigurationSizeSmall;
-    linkCfg.baseForegroundColor = UIColor.secondaryLabelColor;
-    UIButton *github = [UIButton buttonWithConfiguration:linkCfg primaryAction:[UIAction actionWithHandler:^(UIAction *__unused a) {
-        [UIApplication.sharedApplication openURL:[NSURL URLWithString:@"https://github.com/kolbicz"] options:@{} completionHandler:nil];
-    }]];
-
-    UIButtonConfiguration *xcfg = [UIButtonConfiguration plainButtonConfiguration];
-    xcfg.title = @"@_kolbicz";
-    xcfg.image = [UIImage systemImageNamed:@"at"];
-    xcfg.imagePadding = 4;
-    xcfg.buttonSize = UIButtonConfigurationSizeSmall;
-    xcfg.baseForegroundColor = UIColor.secondaryLabelColor;
-    UIButton *x = [UIButton buttonWithConfiguration:xcfg primaryAction:[UIAction actionWithHandler:^(UIAction *__unused a) {
-        [UIApplication.sharedApplication openURL:[NSURL URLWithString:@"https://x.com/_kolbicz"] options:@{} completionHandler:nil];
-    }]];
-
-    UIStackView *links = [[UIStackView alloc] initWithArrangedSubviews:@[github, x]];
-    links.axis = UILayoutConstraintAxisHorizontal;
-    links.spacing = 12;
-    links.alignment = UIStackViewAlignmentCenter;
-
-    UIButtonConfiguration *creditCfg = [UIButtonConfiguration plainButtonConfiguration];
-    creditCfg.attributedTitle = [[NSAttributedString alloc] initWithString:wq_credit_line()
-        attributes:@{NSFontAttributeName: [UIFont preferredFontForTextStyle:UIFontTextStyleFootnote]}];
-    creditCfg.titleAlignment = UIButtonConfigurationTitleAlignmentCenter;
-    creditCfg.buttonSize = UIButtonConfigurationSizeSmall;
-    creditCfg.baseForegroundColor = UIColor.tertiaryLabelColor;
-    UIButton *credit = wq_credit_button(creditCfg);
-
-    UIStackView *stack = [[UIStackView alloc] initWithArrangedSubviews:@[version, links, credit]];
-    stack.axis = UILayoutConstraintAxisVertical;
-    stack.alignment = UIStackViewAlignmentCenter;
-    stack.spacing = 7;
-    return stack;
+    // Sustituido por una vista vacía.
+    return [UIView new];
 }
 
 - (void)rebuildLocations
@@ -9387,8 +9352,28 @@ static UIViewController *wq_make_root_view_controller(void)
 
 static UIViewController *wq_top_view_controller(void);
 
+// BAIJ STORE authentication gate
+static void wq_baij_store_auth_setup(WQSceneDelegate *delegate, UIWindow *window)
+{
+    WQAuthGateViewController *gate = [WQAuthGateViewController new];
+    delegate.authGate = gate;
+    __weak typeof(delegate) weakDelegate = delegate;
+    gate.onAuthenticated = ^(__unused NSURL *pendingURL) {
+        WQSceneDelegate *strongDelegate = weakDelegate;
+        if (!strongDelegate.window) return;
+        strongDelegate.window.rootViewController = wq_make_root_view_controller();
+        wq_apply_appearance(strongDelegate.window);
+    };
+    gate.onAuthenticationExpired = ^{
+        WQSceneDelegate *strongDelegate = weakDelegate;
+        if (strongDelegate.window) strongDelegate.window.rootViewController = gate;
+    };
+    window.rootViewController = gate;
+}
+
 @interface WQSceneDelegate : UIResponder <UIWindowSceneDelegate>
 @property (nonatomic, strong) UIWindow *window;
+@property (nonatomic, strong) WQAuthGateViewController *authGate;
 @end
 
 static BOOL wq_crashed_last_run_take(void);
