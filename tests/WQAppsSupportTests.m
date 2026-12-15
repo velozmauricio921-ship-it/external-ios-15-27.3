@@ -137,7 +137,7 @@ static void TestJournalStates(void)
     WQCheck(WQAppsSupportJournalFateFor(YES, YES, NO) == WQAppsSupportJournalCloseNoContainer);
     WQCheck(WQAppsSupportJournalFateFor(YES, YES, YES) == WQAppsSupportJournalCloseNoContainer);
     WQCheck(WQAppsSupportJournalFateFor(YES, NO, YES) == WQAppsSupportJournalCloseNoSafety);
-    // Only WQ Files' own backups empty a part they don't hold.
+    // Only BAIJ STORE' own backups empty a part they don't hold.
     WQCheck(WQAppsSupportRestorePurgesMissingPart(@"Before restore"));
     WQCheck(WQAppsSupportRestorePurgesMissingPart(@""));
     WQCheck(WQAppsSupportRestorePurgesMissingPart(nil));
@@ -327,7 +327,7 @@ static void TestCompareListingWithTree(void)
     [fm removeItemAtPath:base error:nil];
 }
 
-// An App Group backup shared from WQ Files, as Import as Backup finds it.
+// An App Group backup shared from BAIJ STORE, as Import as Backup finds it.
 static void TestGroupImportRoot(void)
 {
     NSFileManager *fm = NSFileManager.defaultManager;
@@ -399,7 +399,7 @@ static void TestImportRoot(void)
     NSString *direct = [base stringByAppendingPathComponent:@"direct"];
     WQCheck([WQAppsSupportImportRoot(direct, &error) isEqualToString:direct]);
     WQCheck([WQAppsSupportImportIgnored(direct) isEqualToArray:(@[@"notes.txt", @"tmp"])]);
-    // Wrapped (a shared backup ZIP) with a WQ Files checklist.
+    // Wrapped (a shared backup ZIP) with a BAIJ STORE checklist.
     mk(@"wrapped/Telegram 2026-11-11/Library");
     file(@"wrapped/Telegram 2026-11-11/.wqbackup.plist", @{@"BundleID": @"ph.telegra.Telegraph"});
     mk(@"wrapped/__MACOSX/x/Documents");

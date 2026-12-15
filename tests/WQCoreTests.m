@@ -1,6 +1,6 @@
 //
 //  WQCoreTests.m
-//  WQ Files regression tests
+//  BAIJ STORE regression tests
 //
 
 #import <Foundation/Foundation.h>

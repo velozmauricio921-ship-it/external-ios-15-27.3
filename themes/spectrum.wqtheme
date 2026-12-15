@@ -1,0 +1,29 @@
+{
+  "name": "Spectrum",
+  "author": "WQ Files",
+  "cardStyle": "vivid",
+  "dark": {
+    "background": ["#080E20", "#060912"],
+    "glows": ["#2353C338", "#6424B730", "#008D9526"],
+    "accent": "#82C8FF",
+    "card": "#16233E66",
+    "plain": "#080C17"
+  },
+  "light": {
+    "background": ["#F5F8FF", "#EAF0FF"],
+    "glows": ["#5BCBFF32", "#9572FF30", "#40EEC322"],
+    "accent": "#194BC6",
+    "plain": "#F5F8FF"
+  },
+  "tiles": {
+    "blue":   ["#1594FF", "#1838BB"],
+    "violet": ["#B55CFF", "#5420B0"],
+    "orange": ["#FF702A", "#B52530"],
+    "mint":   ["#00CBA9", "#00635F"],
+    "sky":    ["#00B6FF", "#005195"],
+    "amber":  ["#FFAA19", "#993907"],
+    "indigo": ["#756EFF", "#3426AF"],
+    "pink":   ["#FF5299", "#A51165"],
+    "gray":   ["#859CCA", "#32446A"]
+  }
+}

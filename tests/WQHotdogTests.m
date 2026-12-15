@@ -1,6 +1,6 @@
 //
 //  WQHotdogTests.m
-//  WQ Files regression tests
+//  BAIJ STORE regression tests
 //
 //  Include the implementation so the bookmark serializer can be exercised
 //  without an iOS device or an XPC service. No sandbox operation is attempted.

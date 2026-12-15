@@ -1,3 +1,4 @@
+#define WQ_ACCESS_SAFETY_TESTING 1
 #import "WQAccessSafety.h"
 #include <stdlib.h>
 
@@ -234,6 +235,57 @@ int main(void)
                   !WQSQLiteCompanionNameForMoved(@"db.sqlite-wal", @"db.sqlite", nil) &&
                   !WQSQLiteCompanionNameForMoved(@"other.sqlite-wal", @"db.sqlite", @"db 2.sqlite") &&
                   !WQSQLiteCompanionNameForMoved(@"x", @"db.sqlite", @"db 2.sqlite"), @"the database itself and unmoved sets keep their names");
+            // iOS 15 (#102): the walk is refused at an ancestor; folders are
+            // opened in one call, and only if no link was followed.
+            {
+                NSString *walk = [base stringByAppendingPathComponent:@"walk"];
+                NSString *deep = [walk stringByAppendingPathComponent:@"Parent/Target"];
+                check([fm createDirectoryAtPath:deep withIntermediateDirectories:YES attributes:nil error:nil], @"walk fixture");
+                struct stat want, got;
+                check(stat(deep.fileSystemRepresentation, &want) == 0, @"walk fixture stat");
+                int plain = WQOpenDirectoryChecked(deep, O_RDONLY);
+                check(plain >= 0 && fstat(plain, &got) == 0 && WQSameObject(&want, &got), @"checked open reaches the folder");
+                close(plain);
+                int search = WQOpenDirectoryChecked([deep stringByAppendingString:@"/"], O_SEARCH);
+                check(search >= 0 && fstat(search, &got) == 0 && WQSameObject(&want, &got), @"checked open ignores a trailing slash and takes O_SEARCH");
+                close(search);
+                check(symlink(walk.fileSystemRepresentation, [base stringByAppendingPathComponent:@"walk-link"].fileSystemRepresentation) == 0, @"ancestor symlink fixture");
+                NSString *viaLink = [base stringByAppendingPathComponent:@"walk-link/Parent/Target"];
+                check(WQOpenDirectoryChecked(viaLink, O_RDONLY) < 0 && errno == ELOOP, @"checked open refuses a symlinked ancestor");
+                check(symlink(deep.fileSystemRepresentation, [walk stringByAppendingPathComponent:@"Parent/LinkTarget"].fileSystemRepresentation) == 0, @"final symlink fixture");
+                check(WQOpenDirectoryChecked([walk stringByAppendingPathComponent:@"Parent/LinkTarget"], O_RDONLY) < 0, @"checked open refuses a symlink as the folder itself");
+                check(WQOpenDirectoryChecked([walk stringByAppendingPathComponent:@"Parent/../Parent/Target"], O_RDONLY) < 0 && errno == EINVAL, @"checked open refuses ..");
+
+                WQTestRefusedComponent = @"Parent";
+                WQNoLinksReport report;
+                int fb = WQOpenDirectoryNoLinksReport(deep, O_RDONLY, &report);
+                check(fb >= 0 && report.singleOpen && report.walkError == EPERM && fstat(fb, &got) == 0 && WQSameObject(&want, &got),
+                      @"a refused walk falls back to the checked open and says so");
+                close(fb);
+                int fbs = WQOpenDirectoryNoLinksFlags(deep, O_SEARCH);
+                check(fbs >= 0 && fstat(fbs, &got) == 0 && WQSameObject(&want, &got), @"fallback works for O_SEARCH parents too");
+                check(mkdirat(fbs, "made", 0700) == 0 && unlinkat(fbs, "made", AT_REMOVEDIR) == 0, @"the fallback descriptor works with *at calls");
+                close(fbs);
+                check(WQOpenDirectoryNoLinksFlags(viaLink, O_RDONLY) < 0, @"fallback still refuses a symlinked ancestor");
+                int created = WQCreateDirectoriesNoLinks([deep stringByAppendingPathComponent:@"New/Deeper"]);
+                struct stat made;
+                check(created >= 0 && fstat(created, &got) == 0 && stat([deep stringByAppendingPathComponent:@"New/Deeper"].fileSystemRepresentation, &made) == 0 &&
+                      WQSameObject(&made, &got), @"create continues below the deepest existing folder after a refusal");
+                close(created);
+                int existing = WQCreateDirectoriesNoLinks(deep);
+                check(existing >= 0 && fstat(existing, &got) == 0 && WQSameObject(&want, &got), @"create of an existing folder after a refusal opens it");
+                close(existing);
+                check(WQCreateDirectoriesNoLinks([viaLink stringByAppendingPathComponent:@"Nope"]) < 0 &&
+                      ![fm fileExistsAtPath:[deep stringByAppendingPathComponent:@"Nope"]], @"create after a refusal never goes through a symlink");
+                WQTestRefusedComponent = @"Target";
+                check(WQOpenDirectoryNoLinksFlags(deep, O_RDONLY) >= 0, @"refusal at the folder itself also falls back");
+                WQTestRefusedComponent = nil;
+                int normal = WQOpenDirectoryNoLinksReport(deep, O_RDONLY, &report);
+                check(normal >= 0 && !report.singleOpen && report.walkError == 0, @"an allowed walk reports no fallback");
+                close(normal);
+                check(WQOpenDirectoryNoLinksFlags([base stringByAppendingPathComponent:@"missing/x"], O_RDONLY) < 0 && errno == ENOENT,
+                      @"a missing folder is not retried as a refusal");
+            }
             // Update check: version from source.json, compared as numbers.
             check([WQUpdateVersionInSource(utf8(@"{\"apps\":[{\"version\":\"0.9.21\"},{\"version\":\"9\"}]}")) isEqualToString:@"0.9.21"],
                   @"update version is the first app's");
