@@ -1,6 +1,6 @@
 //
 //  WQTheme.h
-//  WQ Files
+//  BAIJ STORE
 //
 //  Settings → Theme: the colors of the new design. Built in: Default and
 //  Custom Color (the color picker). More come from .wqtheme files, small JSON
@@ -48,7 +48,7 @@ extern NSString *const WQThemeCustomColor;   // tinted from the picked color
 @interface WQTheme : NSObject
 @property (nonatomic, copy, readonly) NSString *identifier, *name;
 @property (nonatomic, copy, readonly, nullable) NSString *author;
-// Shipped with WQ Files (themes/ in the repository): can't be deleted.
+// Shipped with BAIJ STORE (themes/ in the repository): can't be deleted.
 @property (nonatomic, readonly) BOOL builtIn;
 @property (nonatomic, readonly) BOOL vividCards;
 - (WQThemeAppearance *)appearanceDark:(BOOL)dark;
@@ -98,7 +98,7 @@ WQHomeLayout wq_home_layout(void);
 
 // Settings → Theme screen.
 UIViewController *wq_theme_settings_controller(void);
-// A .wqtheme file opened in WQ Files (share sheet, Files app): installs it,
+// A .wqtheme file opened in BAIJ STORE (share sheet, Files app): installs it,
 // makes it active and says so in an alert on host.
 void wq_import_theme_url(UIViewController *_Nullable host, NSURL *url);
 

@@ -1,6 +1,6 @@
 //
 //  WQArchive.h
-//  WQ Files
+//  BAIJ STORE
 //
 //  Minimal ZIP writer and reader (stored and deflate, via zlib). Files are
 //  read through a small I/O table, so the same code works on other apps'

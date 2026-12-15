@@ -1,6 +1,6 @@
 //
 //  WQHotdog.m
-//  WQ Files
+//  BAIJ STORE
 //
 //  hotd0g by Simon Münch (lostfnm), https://github.com/lostfnm/hotd0g,
 //  GPL-3.0-or-later. See WQHotdog.h for what the bug is.
@@ -88,12 +88,12 @@ static NSString *gHDStatus = @"not probed yet";
 static CFAbsoluteTime gHDLastConnectFailure;
 static CFAbsoluteTime gHDLastCarrierAttempt;
 static BOOL gHDConnected;
-// The service answered the connection test (resolving a bookmark to WQ Files'
+// The service answered the connection test (resolving a bookmark to BAIJ STORE'
 // own temp folder) with EPERM. Seen on iOS 15.8.8 after many grants across
 // launches: it then refuses everything until it is restarted (a device
-// restart does that); a fresh WQ Files launch doesn't help.
+// restart does that); a fresh BAIJ STORE launch doesn't help.
 static BOOL gHDServiceRefused;
-// Why siriactionsd refuses WQ Files, when the signature is the reason (see
+// Why siriactionsd refuses BAIJ STORE, when the signature is the reason (see
 // wq_hd_identity_check); nil when it isn't, or not checked yet.
 static NSString *gHDIdentityProblem;
 static BOOL gHDCarrierSearched;
@@ -493,7 +493,7 @@ static __attribute__((unused)) NSData *wq_bm_rebuild(NSData *src, uint32_t key, 
 // 0xf081 read-only). On iOS 16, siriactionsd consumes the extension in every
 // bookmark it resolves and never releases it: after about 240 the kernel logs
 // "exhausted sandbox memory capacity; may be leaking extensions" and the
-// daemon refuses everything until it restarts. Our carrier (WQ Files' own
+// daemon refuses everything until it restarts. Our carrier (BAIJ STORE' own
 // Documents) and the probe (our tmp) carry one; the daemon needs neither to
 // resolve a FileProvider item or to answer. Unchanged when there is none.
 static __attribute__((unused)) NSData *wq_bm_without_extensions(NSData *src)
@@ -739,13 +739,13 @@ static BOOL wq_hd_file_provider_storage_carrier(NSData **outBM, NSString **outBl
 // bookmarked. Every step is logged, so one device run shows what exists.
 static BOOL wq_hd_find_automatic_carrier(NSData **outBM, NSString **outBlob)
 {
-    // WQ Files' own Documents folder is shared in Files (On My iPhone →
-    // WQ Files: UIFileSharingEnabled), so it may belong to the LocalStorage
+    // BAIJ STORE' own Documents folder is shared in Files (On My iPhone →
+    // BAIJ STORE: UIFileSharingEnabled), so it may belong to the LocalStorage
     // domain and its bookmark carry a FileProvider identifier. Needs no
     // access to anything else; logged either way.
     NSString *ownDocs = NSSearchPathForDirectoriesInDomains(NSDocumentDirectory, NSUserDomainMask, YES).firstObject;
     if (ownDocs.length && wq_hd_carrier_from(ownDocs, outBM, outBlob)) {
-        wq_log(@"hotdog: carrier is WQ Files' own Documents folder");
+        wq_log(@"hotdog: carrier is BAIJ STORE' own Documents folder");
         return YES;
     }
 
@@ -867,7 +867,7 @@ BOOL wq_hotdog_has_carrier(void)
     if (ready) return YES;
     NSData *saved = [NSUserDefaults.standardUserDefaults dataForKey:kWQHotdogCarrierPref];
     if (wq_hd_carrier_from_bookmark(saved, NULL, NULL)) return YES;
-    // WQ Files' own Documents folder (shared in Files under On My iPhone).
+    // BAIJ STORE' own Documents folder (shared in Files under On My iPhone).
     NSString *ownDocs = NSSearchPathForDirectoriesInDomains(NSDocumentDirectory, NSUserDomainMask, YES).firstObject;
     NSData *ownBM = nil;
     if (ownDocs.length && wq_hd_bookmark_for(ownDocs, &ownBM, NULL) && wq_hd_carrier_from_bookmark(ownBM, NULL, NULL)) return YES;
@@ -930,9 +930,9 @@ BOOL wq_hotdog_entitled(void)
 
 extern CFStringRef SecTaskCopySigningIdentifier(WQHDTaskRef task, CFErrorRef *error);
 
-// Whether LaunchServices has a record of WQ Files under this bundle ID, as
+// Whether LaunchServices has a record of BAIJ STORE under this bundle ID, as
 // siriactionsd asks it (+[LSBundleRecord bundleRecordWithBundleIdentifier:
-// allowPlaceholder:error:]): 1 yes, 0 no, -1 couldn't ask. WQ Files' sandbox
+// allowPlaceholder:error:]): 1 yes, 0 no, -1 couldn't ask. BAIJ STORE' sandbox
 // refuses lookups by ID, even its own (-10814, -54 on iPadOS 27.0.1), so it
 // asks for the current process's record and compares the ID.
 static int wq_hd_ls_record_exists(NSString *bundleID)
@@ -981,31 +981,31 @@ static NSString *wq_hd_identity_check(void)
     }
     NSString *seen = WQSiriClientBundleID(appID, signing);
     NSString *installed = NSBundle.mainBundle.bundleIdentifier ?: @"";
-    // Only WQ Files' own record can be asked for; another ID is a mismatch
+    // Only BAIJ STORE' own record can be asked for; another ID is a mismatch
     // whatever LaunchServices says about it.
     int record = seen.length && [seen isEqualToString:installed] ? wq_hd_ls_record_exists(seen) : -1;
-    wq_log(@"hotdog: the Siri Shortcuts service identifies WQ Files as \"%@\" (from %@), installed as \"%@\"; LaunchServices record: %@",
+    wq_log(@"hotdog: the Siri Shortcuts service identifies BAIJ STORE as \"%@\" (from %@), installed as \"%@\"; LaunchServices record: %@",
            seen ?: @"(nothing)",
            appID.length ? [NSString stringWithFormat:@"application-identifier %@", appID]
                         : signing.length ? @"the signing identifier" : @"neither application-identifier nor signing identifier",
            installed, record == 1 ? @"yes" : record == 0 ? @"no" : @"unknown");
     if (!seen.length)
-        return WQLocalized(@"The Siri Shortcuts service, which hotd0g goes through, only answers apps it can identify, and WQ Files' signature has neither an application-identifier nor a signing identifier. Sign WQ Files again with another tool.");
+        return WQLocalized(@"The Siri Shortcuts service, which hotd0g goes through, only answers apps it can identify, and BAIJ STORE' signature has neither an application-identifier nor a signing identifier. Sign BAIJ STORE again with another tool.");
     if (installed.length && ![seen isEqualToString:installed] && WQSiriIDLooksLikeSignulous(seen))
-        return WQLocalizedFormat(@"The Siri Shortcuts service, which hotd0g goes through, only answers installed apps. Signulous signed WQ Files as \"%@\" but installed it as \"%@\". Sign it again in Signulous with Match provisioning identifier turned on (iOS installs it as a new app, so export your backups first).", seen, installed);
+        return WQLocalizedFormat(@"The Siri Shortcuts service, which hotd0g goes through, only answers installed apps. Signulous signed BAIJ STORE as \"%@\" but installed it as \"%@\". Sign it again in Signulous with Match provisioning identifier turned on (iOS installs it as a new app, so export your backups first).", seen, installed);
     if (installed.length && ![seen isEqualToString:installed])
-        return WQLocalizedFormat(@"The Siri Shortcuts service, which hotd0g goes through, only answers installed apps. It identifies WQ Files by its signature as \"%@\", but WQ Files is installed as \"%@\". Sign WQ Files again so that the application-identifier matches the bundle ID (some signers change one but not the other).", seen, installed);
+        return WQLocalizedFormat(@"The Siri Shortcuts service, which hotd0g goes through, only answers installed apps. It identifies BAIJ STORE by its signature as \"%@\", but BAIJ STORE is installed as \"%@\". Sign BAIJ STORE again so that the application-identifier matches the bundle ID (some signers change one but not the other).", seen, installed);
     // iOS 16 and 17 need the entitlement (iPadOS 17.7.11 cut off an install
     // without one and answered the .tipa); iOS 27.0.1 falls back to the
     // signing identifier; 18 and 26 are untested, and TrollStore Lite runs
-    // there too. This only runs once the service has cut WQ Files off, and
+    // there too. This only runs once the service has cut BAIJ STORE off, and
     // then an install without the entitlement is best fixed with the .tipa
     // on any version (TrollStore keeps the IPA's entitlements, and the
     // release IPA has none: entitlements.plist stays portable).
     if (!appID.length)
-        return WQLocalized(@"The Siri Shortcuts service, which hotd0g goes through, cut WQ Files off, and this install's signature has no application-identifier, which the service needs at least on iOS 16 and 17 (TrollStore keeps the IPA's own entitlements, and WQFiles.ipa has none). Install WQFiles-trollstore.tipa from the release with TrollStore; your data stays.");
+        return WQLocalized(@"The Siri Shortcuts service, which hotd0g goes through, cut BAIJ STORE off, and this install's signature has no application-identifier, which the service needs at least on iOS 16 and 17 (TrollStore keeps the IPA's own entitlements, and WQFiles.ipa has none). Install WQFiles-trollstore.tipa from the release with TrollStore; your data stays.");
     if (record == 0)
-        return WQLocalizedFormat(@"The Siri Shortcuts service, which hotd0g goes through, only answers apps iOS has registered, and iOS has no record of WQ Files (%@) yet. Restart the device; on a jailbroken device, uicache registers it too.", seen);
+        return WQLocalizedFormat(@"The Siri Shortcuts service, which hotd0g goes through, only answers apps iOS has registered, and iOS has no record of BAIJ STORE (%@) yet. Restart the device; on a jailbroken device, uicache registers it too.", seen);
     return nil;
 }
 
@@ -1189,7 +1189,7 @@ static BOOL wq_hd_connect(NSString **outError)
                             error ?: @"VoiceShortcuts XPC failed", hasSiri ? 1 : 0, hasDev ? 1 : 0,
                             hasProto ? 1 : 0, mach, hint];
         wq_log(@"hotdog: VoiceShortcuts XPC %@", detail);
-        // EPERM on WQ Files' own folder (seen on iOS 15.8.8 after many grants)
+        // EPERM on BAIJ STORE' own folder (seen on iOS 15.8.8 after many grants)
         // or 4097, the connection cut off (iOS 16.5): either way the service
         // isn't working, and restarting the device restarts it.
         BOOL refused = ([error hasPrefix:@"NSPOSIXErrorDomain"] && code == EPERM) ||
@@ -1215,7 +1215,7 @@ static BOOL wq_hd_connect(NSString **outError)
     gHDLastConnectFailure = 0;
     [lock unlock];
     wq_log(@"hotdog: connected to VoiceShortcuts");
-    // Once, for comparison with Logs where the service cuts WQ Files off.
+    // Once, for comparison with Logs where the service cuts BAIJ STORE off.
     static dispatch_once_t identityLogged;
     dispatch_once(&identityLogged, ^{ (void)wq_hd_identity_check(); });
     return YES;

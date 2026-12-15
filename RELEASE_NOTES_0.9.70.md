@@ -3,7 +3,7 @@
 
 # Worse Query Files 0.9.70
 
-hotd0g no longer wears out the Siri Shortcuts service, a build for TrollStore and TrollStore Lite, app names on more iOS versions, a new theme and Home layouts, and hints that name the real cause when the service cuts WQ Files off.
+hotd0g no longer wears out the Siri Shortcuts service, a build for TrollStore and TrollStore Lite, app names on more iOS versions, a new theme and Home layouts, and hints that name the real cause when the service cuts BAIJ STORE off.
 
 > **Coming from 0.9.63 or older on iOS 15 to 18:** if folders stopped opening after a while (the startup check said the Siri Shortcuts service isn't answering), restart the device once after updating. The old build left the service stuck; this one doesn't.
 
@@ -18,16 +18,16 @@ hotd0g no longer wears out the Siri Shortcuts service, a build for TrollStore an
 
 ## Changed
 
-- **hotd0g doesn't leak:** the Siri Shortcuts service (`siriactionsd`) kept the sandbox extension of every folder it opened for WQ Files and never let it go. After about 240 folders iOS stopped it ("exhausted sandbox memory capacity") and every request failed until the device restarted. WQ Files now sends folder requests without the extension, so a full scan of 1,000+ folders no longer wears it out. Tested on iOS 16.4.1, 16.5, 17.3.1, 17.7.11, 18.0.1, 18.5, 26.7.1 and iPadOS 27.0.1.
+- **hotd0g doesn't leak:** the Siri Shortcuts service (`siriactionsd`) kept the sandbox extension of every folder it opened for BAIJ STORE and never let it go. After about 240 folders iOS stopped it ("exhausted sandbox memory capacity") and every request failed until the device restarted. BAIJ STORE now sends folder requests without the extension, so a full scan of 1,000+ folders no longer wears it out. Tested on iOS 16.4.1, 16.5, 17.3.1, 17.7.11, 18.0.1, 18.5, 26.7.1 and iPadOS 27.0.1.
 - **When hotd0g is cut off (error 4097), the hint names the cause:**
   - the signature has no application-identifier (TrollStore with WQFiles.ipa): install WQFiles-trollstore.tipa, on any iOS version;
   - the signature names an app iOS doesn't know (the application-identifier and the bundle ID differ): sign again so they match;
   - signed with Signulous: turn on **Match provisioning identifier** (#95);
-  - iOS hasn't registered WQ Files yet: restart, or run uicache on a jailbroken device.
+  - iOS hasn't registered BAIJ STORE yet: restart, or run uicache on a jailbroken device.
 
   Only when none of these applies does it say to restart the device.
-- **App names on more iOS versions:** the app database is read with known layouts for iOS 16.4, 17.3, 17.7 and 18.0–18.5, besides 26 and 27, so containers show app names and Apps shows what is installed. A layout that matches no app is no longer used; WQ Files works the layout out from the database instead, as on unknown versions.
-- **iOS 27.3 beta 2 and later:** the texts say hotd0g is used there, not that WQ Files stops working.
+- **App names on more iOS versions:** the app database is read with known layouts for iOS 16.4, 17.3, 17.7 and 18.0–18.5, besides 26 and 27, so containers show app names and Apps shows what is installed. A layout that matches no app is no longer used; BAIJ STORE works the layout out from the database instead, as on unknown versions.
+- **iOS 27.3 beta 2 and later:** the texts say hotd0g is used there, not that BAIJ STORE stops working.
 - **hotd0g texts translated:** the startup check's and hotd0g's messages are in all 44 languages.
 - **SQLite viewer:** after editing or deleting a row, the list stays where it was instead of jumping back to the first 100 rows.
 

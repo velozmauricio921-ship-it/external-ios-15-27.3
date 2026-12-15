@@ -3,7 +3,7 @@
 
 # Worse Query Files 0.9.62
 
-WQ Files now runs on iOS 15. The Cache Cleaner deletes crash logs from both folders iOS keeps them in, and lists and scans no longer sit on an empty or full bar while they wait.
+BAIJ STORE now runs on iOS 15. The Cache Cleaner deletes crash logs from both folders iOS keeps them in, and lists and scans no longer sit on an empty or full bar while they wait.
 
 ## New
 

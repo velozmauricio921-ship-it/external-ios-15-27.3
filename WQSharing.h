@@ -1,6 +1,6 @@
 //
 //  WQSharing.h
-//  WQ Files temporary exports and share sheets
+//  BAIJ STORE temporary exports and share sheets
 //
 
 #import <UIKit/UIKit.h>

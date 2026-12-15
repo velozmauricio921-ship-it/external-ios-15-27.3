@@ -1,6 +1,6 @@
 //
 //  WQInspector.m
-//  WQ Files
+//  BAIJ STORE
 //
 //  See WQInspector.h. Foundation and JavaScriptCore only, so the host tests
 //  run it on the Mac.
@@ -285,7 +285,7 @@ WQInspector *wq_inspector_install_zip(NSString *zipPath, NSString *folder, BOOL 
 
 // The execution time limit is JavaScriptCore API that isn't in the public
 // headers (JSContextRefPrivate.h); it has been exported for years. Without
-// it a script with an endless loop would block its queue until WQ Files quits.
+// it a script with an endless loop would block its queue until BAIJ STORE quits.
 typedef bool (*WQShouldTerminate)(JSContextRef, void *);
 typedef void (*WQSetTimeLimit)(JSContextGroupRef, double, WQShouldTerminate, void *);
 static bool wq_inspector_terminate(JSContextRef ctx, void *context) { (void)ctx; (void)context; return true; }

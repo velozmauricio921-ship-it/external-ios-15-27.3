@@ -1,6 +1,6 @@
 //
 //  WQSQLiteViewer.m
-//  WQ Files
+//  BAIJ STORE
 //
 //  SQLite viewer and editor. The database and its -wal file are copied into a
 //  private temporary folder first (a -shm file is rebuilt by SQLite there),
@@ -1129,7 +1129,7 @@ static int wq_sqlite_edit_authorizer(void *__unused context, int action, const c
         return;
     }
     UIAlertController *alert = wq_alert_controller(@"Edit database",
-        @"You change WQ Files' copy: edit a value by tapping it in a row, delete rows by swiping, or run SQL. Nothing reaches the app until you tap Save.\n\nBefore saving, force-quit the app (swipe it away in the app switcher): saving while it runs can corrupt its data. The previous database is kept in Backups.",
+        @"You change BAIJ STORE' copy: edit a value by tapping it in a row, delete rows by swiping, or run SQL. Nothing reaches the app until you tap Save.\n\nBefore saving, force-quit the app (swipe it away in the app switcher): saving while it runs can corrupt its data. The previous database is kept in Backups.",
         UIAlertControllerStyleAlert);
     [alert addAction:wq_alert_action(@"Cancel", UIAlertActionStyleCancel, nil)];
     [alert addAction:wq_alert_action(@"Edit", UIAlertActionStyleDefault, ^(UIAlertAction *__unused a) {
@@ -1267,7 +1267,7 @@ static int wq_sqlite_edit_authorizer(void *__unused context, int action, const c
 {
     if (!_snapshot) return nil;
     if (_snapshot.editing)
-        return WQLocalized(@"Editing WQ Files' copy: tap a value in a row to change it, swipe a row to delete it, or use SQL. Save writes the copy to the app; force-quit the app first.");
+        return WQLocalized(@"Editing BAIJ STORE' copy: tap a value in a row to change it, swipe a row to delete it, or use SQL. Save writes the copy to the app; force-quit the app first.");
     NSString *wal = _snapshot.copiedWAL ? WQLocalized(@" and its -wal file") : @"";
     return WQLocalizedFormat(@"Read-only. This is a copy of the database%@ made when it was opened; the app's own file is not changed. Close the app first for an up-to-date copy.", wal);
 }

@@ -1,6 +1,6 @@
 //
 //  WQPlistEditorSupport.h
-//  WQ Files
+//  BAIJ STORE
 //
 //  Portable limits shared by the property-list editor and its regression tests.
 //

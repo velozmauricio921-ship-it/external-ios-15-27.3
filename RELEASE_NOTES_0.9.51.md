@@ -12,7 +12,7 @@ Pick the right icon for sideloaded apps, replace files from Wi-Fi Sharing, App S
 
 ## Fixed
 
-- **App Store Icons:** apps sold only in another country's store (for example China-only apps on a US device) kept the placeholder; WQ Files now also asks the store of your device language. A Wi-Fi login page or other bad answer no longer marks apps as "not in the App Store" for a week.
+- **App Store Icons:** apps sold only in another country's store (for example China-only apps on a US device) kept the placeholder; BAIJ STORE now also asks the store of your device language. A Wi-Fi login page or other bad answer no longer marks apps as "not in the App Store" for a week.
 - **SQLite databases:**
   - Restoring a database with its `-wal` over one with an empty `-wal` left out the changes in the `-wal`.
   - Moving or renaming a database away from a `-wal` that still holds changes is refused now. Select the database and its `-wal` together to move them.
@@ -24,7 +24,7 @@ Pick the right icon for sideloaded apps, replace files from Wi-Fi Sharing, App S
 - **Hex viewer:** a search started before saving could jump to a match in the old bytes.
 - **Wi-Fi Sharing:** **Stop** now ends downloads already running; a folder ZIP that had to skip unreadable files says so in its name; and what it sends is checked to still be inside the shared folder.
 - **Cache Cleaner** empties only the folder it scanned, never one put in its place since.
-- **Custom inspectors:** a value that throws could crash WQ Files; a name starting with " ." installed hidden; names differing only by `/` or `:` replaced each other.
+- **Custom inspectors:** a value that throws could crash BAIJ STORE; a name starting with " ." installed hidden; names differing only by `/` or `:` replaced each other.
 - **Simplified Chinese:** the messages after an interrupted restore said it had completed; they now say the data was put back.
 
 ## Changed

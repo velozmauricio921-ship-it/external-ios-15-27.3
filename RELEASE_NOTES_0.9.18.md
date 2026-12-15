@@ -7,8 +7,8 @@ Your own inspectors, your own cleaning targets, and Japanese.
 
 ## New
 
-- **Custom inspectors** ([#45](https://github.com/kolbicz/WQFiles/issues/45)): small JavaScript programs that show a file's contents your way. Long-press a file → **Open As → Custom Inspector…**. WQ Files ships only the runtime; the inspectors are yours.
-  - **Install:** open a `.zip` holding an inspector with WQ Files (share sheet, AirDrop, Files app), or copy its folder into **Settings → Inspectors**. Installing one with the same name again updates it.
+- **Custom inspectors** ([#45](https://github.com/kolbicz/WQFiles/issues/45)): small JavaScript programs that show a file's contents your way. Long-press a file → **Open As → Custom Inspector…**. BAIJ STORE ships only the runtime; the inspectors are yours.
+  - **Install:** open a `.zip` holding an inspector with BAIJ STORE (share sheet, AirDrop, Files app), or copy its folder into **Settings → Inspectors**. Installing one with the same name again updates it.
   - **Write one:** a folder with `manifest.json` and `inspect.js`. The script gets the file as bytes, as text and, for property lists, already parsed, and returns sections with rows or text. A `data.json` can hold your own lookup tables. Two examples and the full format are in the [README](https://github.com/kolbicz/WQFiles#custom-inspectors).
   - **Results:** tap a value to copy it; Share sends everything as text. Script errors show with their line number.
   - **Safe by design:** inspectors only read. A script has no access to other files, the network or the app, and is stopped after 2 seconds.

@@ -3,16 +3,16 @@
 
 # Worse Query Files 0.9.60
 
-WQ Files now runs on iOS 16, 17 and 18, and keeps working on iOS 27.3 beta 2 and later, through a second sandbox escape: hotd0g. It lists app folders directly, so the hours-long "Scan all files?" pass isn't needed where it works. This release also adds a Shortcuts action to clear every app's caches at once.
+BAIJ STORE now runs on iOS 16, 17 and 18, and keeps working on iOS 27.3 beta 2 and later, through a second sandbox escape: hotd0g. It lists app folders directly, so the hours-long "Scan all files?" pass isn't needed where it works. This release also adds a Shortcuts action to clear every app's caches at once.
 
 ## New
 
 - **hotd0g on iOS 16, 17 and 18:** the sandbox escape from [lostfnm/hotd0g](https://github.com/lostfnm/hotd0g) reaches everything under `/var/mobile`: App Data, App Groups, Extension Data, Internal Daemons, Media and Library. It takes over on iOS 27.3 beta 2+, where Apple patched worse_query. worse_query is never used before iOS 26, and a saved **worse_query only** setting is treated as Automatic there.
-- **No full-file scan with hotd0g:** the app, extension and daemon folders are listed directly. If hotd0g can't reach them, WQ Files says why (missing Siri entitlement, missing carrier bookmark) instead of offering a scan that couldn't open what it found.
-- **Prefer hotd0g on iOS 26/27:** in **Settings → Troubleshooting → Access Route**, **Prefer hotd0g** now also lists the app, extension and daemon folders through hotd0g, so they load in seconds without a scan. If hotd0g can't, WQ Files falls back to worse_query's listing. **Automatic** is unchanged.
+- **No full-file scan with hotd0g:** the app, extension and daemon folders are listed directly. If hotd0g can't reach them, BAIJ STORE says why (missing Siri entitlement, missing carrier bookmark) instead of offering a scan that couldn't open what it found.
+- **Prefer hotd0g on iOS 26/27:** in **Settings → Troubleshooting → Access Route**, **Prefer hotd0g** now also lists the app, extension and daemon folders through hotd0g, so they load in seconds without a scan. If hotd0g can't, BAIJ STORE falls back to worse_query's listing. **Automatic** is unchanged.
 - **hotd0g Local Setup:** **Settings → Troubleshooting → hotd0g Local Setup** shows whether the build is signed for hotd0g and saves a FileProvider bookmark from any folder under **On My iPhone** (the folder is not read), with iCloud Drive off too. Saving it, or choosing **Prefer hotd0g**, runs a real test and reports the result or the exact error.
 - **Signing for hotd0g:** `entitlements-hotd0g.plist` and `WQ_ENTITLEMENTS=` in `build.sh`. The Log and Settings say when the signature lacks `com.apple.developer.siri` (XPC `4097`).
-- **Clean All App Caches (Shortcuts):** a new action clears `Library/Caches` and `tmp` of every app and extension (not WQ Files), skips the ones it can't clean and returns the bytes freed, instead of cleaning one bundle ID at a time (#93).
+- **Clean All App Caches (Shortcuts):** a new action clears `Library/Caches` and `tmp` of every app and extension (not BAIJ STORE), skips the ones it can't clean and returns the bytes freed, instead of cleaning one bundle ID at a time (#93).
 
 ## Changed
 
@@ -25,13 +25,13 @@ WQ Files now runs on iOS 16, 17 and 18, and keeps working on iOS 27.3 beta 2 and
 
 ## Fixed
 
-- **App icons:** when neither UIKit nor the app's bundle gives an icon, WQ Files also asks LaunchServices for the rendered icon. Where that's refused, **App Store Icons** and **Choose Icon** still apply.
+- **App icons:** when neither UIKit nor the app's bundle gives an icon, BAIJ STORE also asks LaunchServices for the rendered icon. Where that's refused, **App Store Icons** and **Choose Icon** still apply.
 - **App names on iOS 16/17/18:** the app database is found by listing the daemon folders through hotd0g, not by a file-id scan.
 - **Startup check:** on iOS 16/17/18 it reports the hotd0g result, and "Other apps' folders" points to the Siri signing or carrier fix.
 - **Cache Cleaner finds extensions:** Clean App Caches now falls back to the container folders on disk when an extension's identifier isn't in the LaunchServices database, so those IDs no longer fail with "No app with this identifier was found" (#93).
-- **Crash Logs in the Cache Cleaner:** when the mobile CrashReporter folder can't be read (iOS 27.2.1), WQ Files falls back to the next crash-log candidate instead of leaving Crash Logs out, and logs why each folder was skipped (#89).
+- **Crash Logs in the Cache Cleaner:** when the mobile CrashReporter folder can't be read (iOS 27.2.1), BAIJ STORE falls back to the next crash-log candidate instead of leaving Crash Logs out, and logs why each folder was skipped (#89).
 - **No wasted hotd0g attempts without a carrier:** the forged Photos and LocalStorage routes need the carrier bookmark, so they are skipped at once (and logged once with a count) when there is none — a device log had shown over a thousand identical failures per listing. The plain bookmark route, which iOS 16/17 use with no carrier, still runs.
-- **Carrier search and bounded tests:** the automatic carrier search tries WQ Files' own Documents folder first (shown under On My iPhone). The "Testing hotd0g" alert settles on a result or a 25s deadline, and the LocalStorage inode walk is capped at 8s, so neither can hang.
+- **Carrier search and bounded tests:** the automatic carrier search tries BAIJ STORE' own Documents folder first (shown under On My iPhone). The "Testing hotd0g" alert settles on a result or a 25s deadline, and the LocalStorage inode walk is capped at 8s, so neither can hang.
 
 ## Credit
 

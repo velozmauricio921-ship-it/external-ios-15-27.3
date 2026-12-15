@@ -4,7 +4,7 @@
 # Worse Query Files 0.9.15
 
 > [!WARNING]
-> **Apple patched worse_query in iOS 27.3 beta 2** (build 24C5049d). WQ Files can't open other apps' folders there or on any later build. Don't update to 27.3 beta 2 or later if you want to keep using it.
+> **Apple patched worse_query in iOS 27.3 beta 2** (build 24C5049d). BAIJ STORE can't open other apps' folders there or on any later build. Don't update to 27.3 beta 2 or later if you want to keep using it.
 
 ## New
 
@@ -12,7 +12,7 @@
 
 ## Fixes
 
-- **Access cache repairs itself** ([#65](https://github.com/kolbicz/WQFiles/issues/65)): when another app sharing WQ Files' App Group (for example in LiveContainer) left its access cache broken, every folder was refused until you tapped Reset Access Cache. WQ Files now repairs it automatically and tries again. Nothing is deleted.
+- **Access cache repairs itself** ([#65](https://github.com/kolbicz/WQFiles/issues/65)): when another app sharing BAIJ STORE' App Group (for example in LiveContainer) left its access cache broken, every folder was refused until you tapped Reset Access Cache. BAIJ STORE now repairs it automatically and tries again. Nothing is deleted.
 - **No more "the sandbox escape doesn't work on iOS 27.0.1":** if no folder opens on a supported iOS, the startup check names the likely cause (another app in the same App Group) and what to do, instead of blaming iOS.
 
 ## Credit

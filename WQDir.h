@@ -1,6 +1,6 @@
 //
 //  WQDir.h
-//  WQ Files folder browser interface
+//  BAIJ STORE folder browser interface
 //
 
 #import <UIKit/UIKit.h>

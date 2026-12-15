@@ -14,7 +14,7 @@ NSString *_Nullable wq_crash_take_report(NSString *dir);
 // Starts recording into `dir` (created when missing). `header` is written at
 // the top of a report (version, device). `recentLog` (optional) supplies the
 // end of the Log for an uncaught exception; it is not called for a signal.
-// Handlers that were installed before (a host app's, when WQ Files runs inside
+// Handlers that were installed before (a host app's, when BAIJ STORE runs inside
 // one) still run afterwards.
 void wq_crash_install(NSString *dir, NSString *header, NSString *_Nullable (^_Nullable recentLog)(void));
 

@@ -10,21 +10,21 @@ Folder sizes are back where 0.9.40 showed "size unavailable", 30 new languages, 
 
 ## New
 
-- **30 new languages:** Bengali, Bulgarian, Catalan, Croatian, Czech, Danish, Dutch, Estonian, Filipino, Finnish, French, Greek, Hebrew, Hindi, Hungarian, Icelandic, Indonesian, Latvian, Lithuanian, Malay, Norwegian, Persian, Romanian, Serbian, Slovak, Slovenian, Swedish, Tamil, Ukrainian and Urdu, by Mr3242-Scripter ([#84](https://github.com/kolbicz/WQFiles/pull/84)). WQ Files now comes in 44 languages; pick one in **Settings → Language**.
-- **Shortcuts actions in your language:** the names, descriptions and summaries of WQ Files' actions in the Shortcuts app are translated now. Before, they were always in English.
+- **30 new languages:** Bengali, Bulgarian, Catalan, Croatian, Czech, Danish, Dutch, Estonian, Filipino, Finnish, French, Greek, Hebrew, Hindi, Hungarian, Icelandic, Indonesian, Latvian, Lithuanian, Malay, Norwegian, Persian, Romanian, Serbian, Slovak, Slovenian, Swedish, Tamil, Ukrainian and Urdu, by Mr3242-Scripter ([#84](https://github.com/kolbicz/WQFiles/pull/84)). BAIJ STORE now comes in 44 languages; pick one in **Settings → Language**.
+- **Shortcuts actions in your language:** the names, descriptions and summaries of BAIJ STORE' actions in the Shortcuts app are translated now. Before, they were always in English.
 - **Allow Shortcuts to Read Files:** a new switch in Settings, off by default ([#85](https://github.com/kolbicz/WQFiles/issues/85)). Up to 0.9.40, any shortcut could list folders and get files from any app's data without asking. A shortcut that can read files can also send them anywhere, so turn it on only if you run shortcuts you trust.
 - **Guide: clean caches with Shortcuts:** a [step-by-step guide](https://github.com/kolbicz/WQFiles/blob/main/docs/clean-caches-with-shortcuts.md) to a shortcut that cleans the caches of the apps you choose, with one tap or every night.
 
 ## Fixed
 
-- **"Size unavailable" for some apps:** since 0.9.40, some apps (reported for Alipay) and folders showed no size. The faster way of measuring from 0.9.40 fails on some folders; WQ Files now measures those the old way instead of giving up.
+- **"Size unavailable" for some apps:** since 0.9.40, some apps (reported for Alipay) and folders showed no size. The faster way of measuring from 0.9.40 fails on some folders; BAIJ STORE now measures those the old way instead of giving up.
 - **Folder sizes after a change:** after deleting, moving or saving in a folder, a measurement that was still running could put the old size back.
 - **Restore Anyway could still fail:** if the app kept writing to a folder during the restore, the restore stopped even after you chose **Restore Anyway**. It now goes through, and so does putting your data back if the restore fails. The folder list is read again for each attempt, so a folder the app creates in the meantime no longer fails them all.
 - **Compare with Current Data** missed folders that the backup doesn't have and the restore empties. They are listed as new now.
-- **Shortcuts could change WQ Files' own files:** changing actions now work only in WQ Files' Documents, not in its other folders. A file moved into its `tmp` was removed at the next start, even with **Allow Deleting** off.
+- **Shortcuts could change BAIJ STORE' own files:** changing actions now work only in BAIJ STORE' Documents, not in its other folders. A file moved into its `tmp` was removed at the next start, even with **Allow Deleting** off.
 - **Unsaved changes:** tapping the selected tab while an editor had unsaved changes left without asking. It asks now.
 - **Media playback** could close an unrelated file after a video or audio file failed to open.
-- **Wi-Fi Sharing** pages use the language picked in WQ Files and are laid out right to left in Arabic, Hebrew, Persian and Urdu.
+- **Wi-Fi Sharing** pages use the language picked in BAIJ STORE and are laid out right to left in Arabic, Hebrew, Persian and Urdu.
 - **Delete backups:** the message when deleting several backups reads correctly for any number, in every language.
 
 ## Changed

@@ -1,6 +1,6 @@
 //
 //  WQUI.m
-//  WQ Files shared UI helpers
+//  BAIJ STORE shared UI helpers
 //  GPL-3.0-or-later.
 //
 
@@ -50,16 +50,16 @@ NSString *wq_app_build_tag(void)
     return [commit isKindOfClass:NSString.class] && commit.length ? [NSString stringWithFormat:@"%@, %@", build, commit] : build;
 }
 
-// "WQ Files 0.9.4 (66, 0634f4c)": in the strip, so screenshots show the build.
+// "BAIJ STORE 0.9.4 (66, 0634f4c)": in the strip, so screenshots show the build.
 NSString *wq_app_version_line(void)
 {
     NSDictionary *info = NSBundle.mainBundle.infoDictionary;
-    return [NSString stringWithFormat:@"WQ Files %@ (%@)", info[@"CFBundleShortVersionString"] ?: @"?", wq_app_build_tag()];
+    return [NSString stringWithFormat:@"BAIJ STORE %@ (%@)", info[@"CFBundleShortVersionString"] ?: @"?", wq_app_build_tag()];
 }
 
 const CGFloat kWQDeviceStripHeight = 46;
 
-// A small centered strip with the WQ Files version and the device/iOS line,
+// A small centered strip with the BAIJ STORE version and the device/iOS line,
 // for a table header.
 BOOL wq_tab_bar_covers_prompt(UIViewController *vc)
 {
@@ -1038,7 +1038,7 @@ BOOL wq_refuse_if_deleting_off(UIViewController *host)
 {
     if (wq_deleting_allowed()) return NO;
     UIAlertController *alert = wq_alert_controller(@"Deleting is turned off",
-        @"Turn on Allow Deleting on the start screen of WQ Files to delete, clear or clean.", UIAlertControllerStyleAlert);
+        @"Turn on Allow Deleting on the start screen of BAIJ STORE to delete, clear or clean.", UIAlertControllerStyleAlert);
     [alert addAction:wq_alert_action(@"OK", UIAlertActionStyleDefault, nil)];
     [host presentViewController:alert animated:YES completion:nil];
     return YES;

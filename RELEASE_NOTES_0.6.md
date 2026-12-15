@@ -8,7 +8,7 @@
 - **One scan instead of three.** Apps, extensions and the app name database are found in a single pass, which is reused for 10 minutes. Pull down on Apps, Cache Cleaner or a folder to scan again, for example after installing an app.
 - **Scans run cooler.** They use at most four CPU cores at a lower priority, so the device stays cooler on phones with many files.
 - **No more "stuck at 100%".** The first time app names are loaded, the screen shows "Reading app names…" instead of standing still at "Finding apps… 100%".
-- **If the app name database isn't found**, WQ Files doesn't search again at every start, only after a day or when you pull to refresh.
+- **If the app name database isn't found**, BAIJ STORE doesn't search again at every start, only after a day or when you pull to refresh.
 
 ## New
 
@@ -16,13 +16,13 @@
 - **Stop a cache clean** while it runs. The Cache Cleaner stops after the current item and tells you how much was freed.
 - **Cancel a ZIP export** while it's being prepared, instead of waiting for it to finish.
 - **iPad:** all orientations are supported.
-- **Signing help:** the README explains the App Group WQ Files needs, why wildcard profiles (Feather and similar) can't provide one, and how to sign instead.
+- **Signing help:** the README explains the App Group BAIJ STORE needs, why wildcard profiles (Feather and similar) can't provide one, and how to sign instead.
 
 ## Safer backups and restores
 
 - **Backups are checked before they're used.** Each app backup records checksums of its contents. A backup that changed afterwards, or a safety backup that doesn't match, is refused instead of restored.
-- **Faster safety copies.** Before a file is changed, WQ Files makes an instant copy-on-write clone where the storage allows it, and checks free space before copying large files.
-- **Every change is backed up**, also for files in WQ Files' own folder.
+- **Faster safety copies.** Before a file is changed, BAIJ STORE makes an instant copy-on-write clone where the storage allows it, and checks free space before copying large files.
+- **Every change is backed up**, also for files in BAIJ STORE' own folder.
 - **A restore can't start while an earlier one still needs repairing**, so recovery data is never overwritten.
 
 ## Safer file changes
@@ -31,7 +31,7 @@
 - **Copies stop if the source changes while it's being copied**, instead of producing a mixed copy.
 - **After saving in the hex viewer,** the changed bytes are read back and checked.
 - **The backup folders can't be edited by accident** in the file browser; only complete backups can be deleted, from their own actions.
-- **Interrupted access requests are repaired at the next start.** WQ Files briefly redirects one of its own folders to get access to a container; if it was closed in that moment, the folder is put back.
+- **Interrupted access requests are repaired at the next start.** BAIJ STORE briefly redirects one of its own folders to get access to a container; if it was closed in that moment, the folder is put back.
 
 ## Fixed
 

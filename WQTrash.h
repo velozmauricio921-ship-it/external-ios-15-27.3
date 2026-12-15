@@ -1,6 +1,6 @@
 //
 //  WQTrash.h
-//  WQ Files
+//  BAIJ STORE
 //
 //  Recently Deleted: the backups (Backups/<stamp>/<original path>) of files
 //  whose original no longer exists, newest backup per original path. Nothing

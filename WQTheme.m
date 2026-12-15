@@ -1,6 +1,6 @@
 //
 //  WQTheme.m
-//  WQ Files
+//  BAIJ STORE
 //
 
 #import "WQTheme.h"
@@ -446,7 +446,7 @@ typedef NS_ENUM(NSInteger, WQThemeSection) { WQThemeSectionThemes, WQThemeSectio
     if (section == WQThemeSectionPlain)
         return [NSString stringWithFormat:@"%@\n\n%@", WQLocalized(@"Plain Background: a plain black (or white) background instead of the colored one."),
                 WQLocalized(@"Colored Cards: the cards on the start screen take on the color of their icon, or the one color picked under Card Color.")];
-    return WQLocalized(@"A theme is a small .wqtheme file (JSON) with colors for dark and light mode. Export Current Colors gives you one to start from; the format is described in the README on GitHub. Open a .wqtheme file with WQ Files to install it.");
+    return WQLocalized(@"A theme is a small .wqtheme file (JSON) with colors for dark and light mode. Export Current Colors gives you one to start from; the format is described in the README on GitHub. Open a .wqtheme file with BAIJ STORE to install it.");
 }
 
 - (NSString *)themeIDAtRow:(NSInteger)row

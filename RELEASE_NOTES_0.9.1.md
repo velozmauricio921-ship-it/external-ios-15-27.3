@@ -5,8 +5,8 @@
 
 ## Languages
 
-- WQ Files is now available in **Simplified Chinese** ([#38](https://github.com/kolbicz/WQFiles/pull/38), thanks [iosrxwy](https://github.com/iosrxwy)), **Arabic** ([#39](https://github.com/kolbicz/WQFiles/issues/39), thanks [hfip](https://github.com/hfip)), **German**, **Italian** and **Spanish**.
-- It follows the device language. **Settings → Language** on WQ Files' start screen picks another one; it's used from the next start.
+- BAIJ STORE is now available in **Simplified Chinese** ([#38](https://github.com/kolbicz/WQFiles/pull/38), thanks [iosrxwy](https://github.com/iosrxwy)), **Arabic** ([#39](https://github.com/kolbicz/WQFiles/issues/39), thanks [hfip](https://github.com/hfip)), **German**, **Italian** and **Spanish**.
+- It follows the device language. **Settings → Language** on BAIJ STORE' start screen picks another one; it's used from the next start.
 - Arabic is shown right to left. File contents, the hex viewer, paths, SQL and the Log stay left to right.
 - Corrections and new languages are welcome as pull requests: see [Translations](https://github.com/kolbicz/WQFiles#translations) in the README. German, Italian and Spanish are machine translations so far.
 
@@ -14,7 +14,7 @@
 
 - **Import as Backup…** (tap an app in Apps): turns a folder or ZIP with `Documents`/`Library` (a backup shared from another device, another tool's export) into a normal, verified backup of that app, ready to restore. Data that says it belongs to a different app asks first.
 - **Keep Data Before Restore** (Settings, on by default): restoring an app or file backup first backs up what's there now, so a failed restore can be undone. Turn it off and that backup is deleted once the restore succeeded.
-- **Media streams instead of copying:** audio and video play straight from the other app's folder, so large videos start right away. If a file can't be streamed, WQ Files copies it first as before.
+- **Media streams instead of copying:** audio and video play straight from the other app's folder, so large videos start right away. If a file can't be streamed, BAIJ STORE copies it first as before.
 - **Offloaded apps** ([#28](https://github.com/kolbicz/WQFiles/issues/28), iOS 27): Apps marks offloaded apps and has **Show: Installed / Offloaded**. The filters only appear when the state of nearly every app can be read; iOS 26 doesn't allow reading other apps' bundles.
 - **App Bundles** (iOS 27): a new location with each installed app's bundle folder and its `.app`, labeled with the app's name. In Apps, long-press an app → **Open App Bundle**.
 

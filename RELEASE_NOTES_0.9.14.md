@@ -12,9 +12,9 @@
 
 ## Fixes
 
-- **WQ Files is back in the Files app** (build 99): since 0.9.12, On My iPhone no longer listed WQ Files, so Backups and AppBackups couldn't be copied out. They can be again, e.g. to keep app backups somewhere safe before reinstalling WQ Files.
+- **BAIJ STORE is back in the Files app** (build 99): since 0.9.12, On My iPhone no longer listed BAIJ STORE, so Backups and AppBackups couldn't be copied out. They can be again, e.g. to keep app backups somewhere safe before reinstalling BAIJ STORE.
 - **Wrong app names on iOS 26.5:** some apps were named after a file type they open, e.g. UC Browser as "셸 스크립트" (Shell Script) or Apple helpers with names in Telugu or Catalan. Names now come only from the app's own record.
-- **Crash Logs "can't be fully measured":** WQ Files looked for crash logs in a folder that doesn't exist. It now looks where iOS keeps them. Where iOS doesn't let WQ Files read them (iOS 27.0.1), the section is left out instead of showing that note on every scan.
+- **Crash Logs "can't be fully measured":** BAIJ STORE looked for crash logs in a folder that doesn't exist. It now looks where iOS keeps them. Where iOS doesn't let BAIJ STORE read them (iOS 27.0.1), the section is left out instead of showing that note on every scan.
 - **Faster measuring:** a folder that refused access was asked for access again and again during a scan. That's limited now. Files removed while a scan runs no longer make a size "incomplete", and the Log names what limited a measurement.
 
 ## Credit

@@ -585,8 +585,9 @@ Colors are `#RRGGBB` or `#RRGGBBAA`. Unknown keys are ignored, files over 64 KB 
 ## Safety
 
 Before a regular file is overwritten or deleted, its contents are copied to
-**Backups** inside the app (also reachable in the Files app). Long-press a
-backup to restore it to its original location. **Recently Deleted** (in the
+**Backups** are kept in private app storage and are not exposed in iOS Files.
+Long-press a backup in BAIJ STORE to restore it to its original location.
+**Recently Deleted** (in the
 Backups tab, or under Tools in the classic design) lists the backed-up files whose original is gone,
 newest first: restore one to where it was (missing folders are created), or
 delete it from Backups for good. Deleting a folder deletes everything in it
@@ -610,8 +611,8 @@ concurrently, and in-place writes are not crash-atomic. Close the target app and
 keep the durable backups. Recovery fails closed when required safety material is
 missing. Generic overwrite/delete operations on backup-storage files are refused
 to avoid recursively backing up backups; valid backups can still be restored.
-App backups live in **App Backups** (also in the Files app); old ones are never
-pruned automatically. Tap **Select** in **Backups** or **App Backups** to
+App backups live in private app storage and are not exposed in Files; old ones
+are never pruned automatically. Tap **Select** in **Backups** or **App Backups** to
 choose one or more complete backup folders and delete them together; a single
 folder can still be removed with **Delete Backup**. Automatic pruning is
 intentionally left out so a safety copy is never discarded without a user

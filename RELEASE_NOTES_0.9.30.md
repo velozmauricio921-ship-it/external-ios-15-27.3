@@ -7,12 +7,12 @@ Shortcuts actions, and a round of fixes after a full review of the code: safer r
 
 ## New
 
-- **Shortcuts actions:** WQ Files now adds actions to the Shortcuts app, for shortcuts and automations.
+- **Shortcuts actions:** BAIJ STORE now adds actions to the Shortcuts app, for shortcuts and automations.
   - **Files:** List Folder, Get File, Save File, Copy, Move, Rename, New Folder and Delete. They take full paths and work in any app's container, like the file browser.
   - **Apps:** Clean App Caches and Back Up App Data, by bundle identifier. Clean App Caches also takes the identifier of an app extension, as the Cache Cleaner lists them.
   - List Folder and Get File always work. Everything that changes files needs **Settings → Allow Shortcuts to Change Files**, which is off until you turn it on. Deleting and cleaning also need **Allow Deleting**.
   - The actions follow the app's rules: deleted files go to Recently Deleted, a replaced file is kept in Backups, and nothing is replaced by accident: Copy and Save File give "Name 2" for a name that is taken, and Move, Rename and New Folder refuse it.
-  - An action that had to wait more than 20 seconds because WQ Files was busy is not run, so nothing is changed after Shortcuts has reported a failure.
+  - An action that had to wait more than 20 seconds because BAIJ STORE was busy is not run, so nothing is changed after Shortcuts has reported a failure.
   - Most action names and descriptions in the Shortcuts app are in English for now.
   - See [Shortcuts](https://github.com/kolbicz/WQFiles#shortcuts) in the README.
 - **Cache Cleaner:** the long-press menu of an app has **Copy Bundle ID**, handy for the Shortcuts actions.
@@ -24,10 +24,10 @@ Shortcuts actions, and a round of fixes after a full review of the code: safer r
 - **Sort by Size:** when folder sizes finished measuring, the list was put in the new order but the rows on screen weren't. A tap, a swipe to delete or the long-press menu could then act on a different item than the row showed. The rows follow the order now.
 - **Folder sizes after an error:** after pulling down on a folder that first couldn't be listed, sizes were not measured until you left and came back.
 - **Folders with é, ü, Korean or similar characters in their path** could leave the access cache stuck, so every folder was refused until **Settings → Reset Access Cache**. They open normally now, and a cache that is already stuck is repaired on its own.
-- **Folders WQ Files couldn't open** were sometimes reported as cleaned or deleted, with nothing removed. They are reported as not accessible.
+- **Folders BAIJ STORE couldn't open** were sometimes reported as cleaned or deleted, with nothing removed. They are reported as not accessible.
 - **Pictures over 4 MB** showed cut off, or as a hex dump. They are read whole and scaled down for viewing.
 - **Alphabet index** with Folders on Top listed its letters out of order in folders that hold both folders and files.
-- **Container roots and WQ Files' own backup folders** could be moved or renamed in the file browser. They are refused, as deleting them already was.
+- **Container roots and BAIJ STORE' own backup folders** could be moved or renamed in the file browser. They are refused, as deleting them already was.
 - **Renaming, moving or uploading a file to a `-wal` or `-journal` name** next to a database another app has open is refused, as creating one already was.
 - **Importing several files with Keep Both:** when a database got a new name ("db 2.sqlite"), its `-wal` and `-shm` files kept their old names and landed next to the database that was already there, which could damage it. They now get the same new name.
 
@@ -47,15 +47,15 @@ Shortcuts actions, and a round of fixes after a full review of the code: safer r
 
 ### Viewers and editors
 
-- **Custom inspectors:** a faulty script could close WQ Files, or keep every later inspector waiting behind it. Scripts are stopped after about twice the time limit in total, and a replacement that doesn't load puts the inspector from before back. Where iOS offers no time limit for scripts, inspectors are not run.
+- **Custom inspectors:** a faulty script could close BAIJ STORE, or keep every later inspector waiting behind it. Scripts are stopped after about twice the time limit in total, and a replacement that doesn't load puts the inspector from before back. Where iOS offers no time limit for scripts, inspectors are not run.
 - **Syntax colors** stopped at the first very long text value (for example an embedded image in JSON), and a CSS file with a large embedded image could take minutes. Both are colored quickly and completely.
 - **SQLite:**
-  - Tapping **Edit** on a large database froze WQ Files until all row counts were done.
+  - Tapping **Edit** on a large database froze BAIJ STORE until all row counts were done.
   - A whole number too large for the database was stored as a different number without a warning.
   - Scripts whose later statements need the earlier ones (create a table, then fill it) were refused.
   - Scrolling far into a large table got slower with every page.
 - **Property lists:** negative numbers and numbers with "e" couldn't be typed into a Real value on iPhone, and "1,5" was refused in regions that write decimals with a comma.
-- **Hex editor on iPad:** changing bytes after rotating or resizing the window could close WQ Files.
+- **Hex editor on iPad:** changing bytes after rotating or resizing the window could close BAIJ STORE.
 
 ### Wi-Fi Sharing
 
@@ -72,7 +72,7 @@ Shortcuts actions, and a round of fixes after a full review of the code: safer r
 - **Switching New Design** after a failed access check showed "Access check passed", and hid the update notice until the next launch.
 - **App Store Icons:** turning the setting on had no effect on lists that were already loaded. Turning it off stops the requests that are under way.
 - **Themes** named "Default" or "Color" could be imported but never used.
-- **The scan question** ("Scan all files?") could disappear without an answer and leave the Apps and Cache scans waiting until WQ Files was restarted.
+- **The scan question** ("Scan all files?") could disappear without an answer and leave the Apps and Cache scans waiting until BAIJ STORE was restarted.
 
 ## Faster
 
@@ -83,7 +83,7 @@ Shortcuts actions, and a round of fixes after a full review of the code: safer r
 
 ## Housekeeping
 
-- Temporary copies left behind when WQ Files was closed by iOS (database copies, uploads, ZIPs) are removed at the next launch.
+- Temporary copies left behind when BAIJ STORE was closed by iOS (database copies, uploads, ZIPs) are removed at the next launch.
 - The in-app Log keeps the newest lines, about 1 MB, and says how many earlier lines it left out.
 
 ## Credit

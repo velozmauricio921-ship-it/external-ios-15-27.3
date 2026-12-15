@@ -1,6 +1,6 @@
 //
 //  WQAccess.h
-//  WQ Files
+//  BAIJ STORE
 //
 //  File access outside the sandbox through the worse_query technique by
 //  Taj C (forcequit), https://github.com/forcequitOS/worse_query,
@@ -27,7 +27,7 @@ void wq_set_access_route(WQAccessRoute route);
 
 // Whether worse_query can work on this device at all: NO before iOS 26,
 // without an App Group, or after Apple patched it (iOS 27.3 beta 2+). Where
-// it is NO, hotd0g is the only access route and WQ Files lists containers
+// it is NO, hotd0g is the only access route and BAIJ STORE lists containers
 // directly instead of running a full inode scan.
 BOOL wq_worse_query_available(void);
 // Whether this iOS build has worse_query at all (iOS 26 up to 27.3 beta 1),
@@ -331,8 +331,10 @@ void wq_set_container_label_resolver(NSString *_Nullable (*_Nullable resolver)(N
 void wq_set_group_label_resolver(NSString *_Nullable (*_Nullable resolver)(NSString *path));
 
 // Backups of overwritten or deleted files, mirrored by original path.
+// Migrates legacy Documents backup folders into private Library storage.
+void wq_prepare_backup_storage(void);
 NSString *wq_backup_root(void);
-// App backups live in Documents/AppBackups, a sibling of file backups.
+// App backups live in private Application Support, beside file backups.
 NSString *wq_app_backup_root(void);
 // YES inside either backup store. Generic create/write/delete/rename must be
 // refused there so a backup cannot be recursively backed up or silently

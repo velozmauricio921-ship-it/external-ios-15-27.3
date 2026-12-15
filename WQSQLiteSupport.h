@@ -1,6 +1,6 @@
 //
 //  WQSQLiteSupport.h
-//  WQ Files
+//  BAIJ STORE
 //
 //  UIKit-free helpers of the SQLite viewer: how a column value is shown and
 //  whether it can be edited as text, and the CSV export. Header-only so the

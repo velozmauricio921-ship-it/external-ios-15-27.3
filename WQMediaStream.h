@@ -1,10 +1,10 @@
 //
 //  WQMediaStream.h
-//  WQ Files
+//  BAIJ STORE
 //
 //  Plays media from other apps' folders without copying them first. The
 //  player gets a custom URL; AVFoundation asks this object for byte ranges,
-//  which WQ Files reads itself (the media process has no access to those
+//  which BAIJ STORE reads itself (the media process has no access to those
 //  folders). If the item fails, onFailure runs once, so the caller can fall
 //  back to copying the file.
 //

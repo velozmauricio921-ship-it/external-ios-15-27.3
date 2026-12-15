@@ -1,6 +1,6 @@
 //
 //  WQHotdog.h
-//  WQ Files
+//  BAIJ STORE
 //
 //  hotd0g by Simon Münch (lostfnm), https://github.com/lostfnm/hotd0g,
 //  GPL-3.0-or-later. A second sandbox-escape route, independent of
@@ -65,7 +65,7 @@ NSString *wq_hotdog_status(void);
 // stuck and needs a device restart. Cleared by the next connection that works.
 BOOL wq_hotdog_service_refused(void);
 
-// When the Siri Shortcuts service cut the connection off because WQ Files'
+// When the Siri Shortcuts service cut the connection off because BAIJ STORE'
 // signature names no app iOS knows (another ID than the installed one, or an
 // app not registered yet): the reason, for the user. nil otherwise.
 NSString *wq_hotdog_identity_problem(void);
@@ -94,7 +94,7 @@ void wq_hotdog_reset(void);
 // Whether the Siri Shortcuts service (siriactionsd), which hotd0g goes
 // through, answers right now. An app can't list processes on iOS, so "is it
 // running" is asked the only way there is: one harmless request (resolving a
-// bookmark of WQ Files' own temporary folder) on a connection of its own.
+// bookmark of BAIJ STORE' own temporary folder) on a connection of its own.
 typedef NS_ENUM(NSInteger, WQHotdogServiceState) {
     WQHotdogServiceAnswering,      // replied
     WQHotdogServiceNotRunning,     // the connection was cut off or is invalid (4097, 4099)

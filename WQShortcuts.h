@@ -1,6 +1,6 @@
 //
 //  WQShortcuts.h
-//  WQ Files
+//  BAIJ STORE
 //
 //  What the Shortcuts actions (WQShortcuts.swift, App Intents) do. Each call
 //  runs the same code as the matching action in the app, on the same serial
@@ -37,13 +37,13 @@ void wq_set_shortcuts_may_read(BOOL allowed);
 
 // Reading: needs Allow Shortcuts to Read Files.
 WQShortcutResult *wq_shortcut_list(NSString *folder);
-// Copies a file to a temporary place of WQ Files' own and gives that path.
+// Copies a file to a temporary place of BAIJ STORE' own and gives that path.
 WQShortcutResult *wq_shortcut_export(NSString *path);
 
 // Changing: need the setting. Copy and Save give "Name 2" for a name that
 // is taken; Move, Rename and New Folder refuse it.
 // Copy and Move also need Allow Shortcuts to Read Files: they take data out
-// of where it was. No changing action touches WQ Files' own container
+// of where it was. No changing action touches BAIJ STORE' own container
 // outside its Documents folder.
 WQShortcutResult *wq_shortcut_copy(NSString *path, NSString *toFolder);
 WQShortcutResult *wq_shortcut_move(NSString *path, NSString *toFolder);
@@ -58,18 +58,18 @@ WQShortcutResult *wq_shortcut_delete(NSString *path);
 // Apps, by bundle id (implemented with the Apps code in WQApps.m).
 // Clears Library/Caches and tmp. Needs the setting and Allow Deleting.
 WQShortcutResult *wq_shortcut_clean_caches(NSString *bundleID);
-// The same for every app and extension (not WQ Files). Containers that can't be
+// The same for every app and extension (not BAIJ STORE). Containers that can't be
 // cleaned are left out (see Log); bytes is the total freed.
 WQShortcutResult *wq_shortcut_clean_all_caches(void);
 // Backs up Documents and Library like Apps → Back Up. Needs the setting.
 WQShortcutResult *wq_shortcut_backup_app(NSString *bundleID);
 // Backs up an App Group's folder like App Groups… → Back Up Data. Needs the setting.
 WQShortcutResult *wq_shortcut_backup_group(NSString *groupID);
-// Restores a backup of WQ Files' own, named by its folder, into its app or
+// Restores a backup of BAIJ STORE' own, named by its folder, into its app or
 // App Group; `path` is the data folder. Needs the setting. Refuses a backup
 // the app would ask about first (unverified, or edited after it was made).
 WQShortcutResult *wq_shortcut_restore_backup(NSString *backupPath);
-// The backups WQ Files holds for an app or App Group, newest first (`paths`).
+// The backups BAIJ STORE holds for an app or App Group, newest first (`paths`).
 // Reading: needs Allow Shortcuts to Read Files. No backups is an empty list, not a failure.
 WQShortcutResult *wq_shortcut_list_backups(NSString *identifier);
 

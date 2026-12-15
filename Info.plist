@@ -10,7 +10,7 @@
 	<array>
 		<dict>
 			<key>CFBundleTypeName</key>
-			<string>WQ Files Theme</string>
+			<string>BAIJ STORE Theme</string>
 			<key>CFBundleTypeRole</key>
 			<string>Viewer</string>
 			<key>LSHandlerRank</key>
@@ -185,7 +185,7 @@
 				<string>public.data</string>
 			</array>
 			<key>UTTypeDescription</key>
-			<string>WQ Files Theme</string>
+			<string>BAIJ STORE Theme</string>
 			<key>UTTypeIdentifier</key>
 			<string>cz.kolbi.wqfiles.theme</string>
 			<key>UTTypeTagSpecification</key>

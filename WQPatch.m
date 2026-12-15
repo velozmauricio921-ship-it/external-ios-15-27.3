@@ -1,6 +1,6 @@
 //
 //  WQPatch.m
-//  WQ Files patch catalogue, Apply/Restore and DM/3105 import.
+//  BAIJ STORE patch catalogue, Apply/Restore and DM/3105 import.
 //
 
 #import "WQPatch.h"
@@ -447,6 +447,11 @@ static void wq_patch_install_preloaded_packages(void)
     }
 }
 
+void wq_install_preloaded_patches(void)
+{
+    dispatch_async(wq_io(), ^{ wq_patch_install_preloaded_packages(); });
+}
+
 #pragma mark - Patch form
 
 @interface WQPatchFormViewController : UITableViewController <UIDocumentPickerDelegate>
@@ -556,6 +561,7 @@ typedef NS_ENUM(NSInteger, WQPatchPickerMode) { WQPatchPickerDM, WQPatchPicker31
     NSArray<NSDictionary *> *_patches;
     WQPatchPickerMode _pickerMode;
     BOOL _serverSyncInFlight;
+    NSTimer *_serverSyncTimer;
 }
 
 - (void)viewDidLoad
@@ -585,6 +591,24 @@ typedef NS_ENUM(NSInteger, WQPatchPickerMode) { WQPatchPickerDM, WQPatchPicker31
             [weakSelf syncServerPackages];
         });
     });
+}
+
+- (void)viewDidAppear:(BOOL)animated
+{
+    [super viewDidAppear:animated];
+    if (_serverSyncTimer) return;
+    __weak typeof(self) weakSelf = self;
+    _serverSyncTimer = [NSTimer scheduledTimerWithTimeInterval:60 repeats:YES block:^(NSTimer *__unused timer) {
+        WQPatchViewController *strongSelf = weakSelf;
+        if (strongSelf) [strongSelf syncServerPackages];
+    }];
+}
+
+- (void)viewWillDisappear:(BOOL)animated
+{
+    [super viewWillDisappear:animated];
+    [_serverSyncTimer invalidate];
+    _serverSyncTimer = nil;
 }
 
 - (void)reload

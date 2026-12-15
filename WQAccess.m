@@ -1,6 +1,6 @@
 //
 //  WQAccess.m
-//  WQ Files
+//  BAIJ STORE
 //
 //  Sandbox extension technique: worse_query by Taj C (forcequit),
 //  https://github.com/forcequitOS/worse_query, GPL-3.0-or-later.
@@ -431,7 +431,7 @@ static void wq_log_recovery_failure(NSString *libraryPath, int error, NSString *
         last = line;
         repeats = 0;
     }
-    wq_log(@"token cache recovery failed: %@; preserved contents retained. Every folder outside WQ Files is refused until this is repaired: Settings → Reset Access Cache.", line);
+    wq_log(@"token cache recovery failed: %@; preserved contents retained. Every folder outside BAIJ STORE is refused until this is repaired: Settings → Reset Access Cache.", line);
 }
 
 static int64_t wq_query(NSString *target, BOOL altFlags)
@@ -819,7 +819,7 @@ static BOOL wq_grant_unchecked(NSString *path)
     // only disables it), for existing targets (lstat above already returned
     // for missing ones) under the roots it covers, and only after worse_query
     // failed, so the success path and its timing are unchanged. This is what
-    // keeps WQ Files working on iOS 27.3, where worse_query is patched.
+    // keeps BAIJ STORE working on iOS 27.3, where worse_query is patched.
     if (handle < 0 && hotdog && !triedHotdog) {
         static dispatch_once_t announced;
         dispatch_once(&announced, ^{ wq_log(@"grant: worse_query refused a reachable path; trying hotd0g"); });
@@ -855,22 +855,105 @@ static NSDictionary<NSString *, NSArray<NSString *> *> *(^wq_test_shared_scan_ru
 #define WQ_STREAM_HOOK(stage, path) do {} while (0)
 #endif
 
+#ifndef WQ_ACCESS_TESTING
+static NSString *gWQBackupRoot;
+static NSString *gWQAppBackupRoot;
+
+static BOOL wq_migrate_backup_root(NSString *legacy, NSString *privateRoot, NSString **errorText)
+{
+    NSFileManager *fm = NSFileManager.defaultManager;
+    BOOL legacyIsDirectory = NO;
+    if (![fm fileExistsAtPath:legacy isDirectory:&legacyIsDirectory]) return YES;
+    if (!legacyIsDirectory) {
+        if (errorText) *errorText = @"The existing backup path is not a folder.";
+        return NO;
+    }
+
+    BOOL privateIsDirectory = NO;
+    if ([fm fileExistsAtPath:privateRoot isDirectory:&privateIsDirectory]) {
+        if (!privateIsDirectory) {
+            if (errorText) *errorText = @"The private backup path is not a folder.";
+            return NO;
+        }
+        NSArray *contents = [fm contentsOfDirectoryAtPath:privateRoot error:nil];
+        if (contents.count) {
+            if (errorText) *errorText = @"The private backup folder already contains data.";
+            return NO;
+        }
+        NSError *removeError = nil;
+        if (![fm removeItemAtPath:privateRoot error:&removeError]) {
+            if (errorText) *errorText = removeError.localizedDescription;
+            return NO;
+        }
+    }
+
+    NSError *moveError = nil;
+    if (![fm moveItemAtPath:legacy toPath:privateRoot error:&moveError]) {
+        if (errorText) *errorText = moveError.localizedDescription;
+        return NO;
+    }
+    return YES;
+}
+#endif
+
+void wq_prepare_backup_storage(void)
+{
+#ifndef WQ_ACCESS_TESTING
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{
+        NSString *documents = NSSearchPathForDirectoriesInDomains(NSDocumentDirectory, NSUserDomainMask, YES).firstObject;
+        NSString *appSupport = NSSearchPathForDirectoriesInDomains(NSApplicationSupportDirectory, NSUserDomainMask, YES).firstObject;
+        if (!documents.length || !appSupport.length) {
+            gWQBackupRoot = [documents stringByAppendingPathComponent:@"Backups"];
+            gWQAppBackupRoot = [documents stringByAppendingPathComponent:@"AppBackups"];
+            wq_log(@"backups: private storage paths unavailable; retaining Documents storage");
+            return;
+        }
+
+        NSError *directoryError = nil;
+        if (![NSFileManager.defaultManager createDirectoryAtPath:appSupport withIntermediateDirectories:YES attributes:nil error:&directoryError]) {
+            gWQBackupRoot = [documents stringByAppendingPathComponent:@"Backups"];
+            gWQAppBackupRoot = [documents stringByAppendingPathComponent:@"AppBackups"];
+            wq_log(@"backups: couldn't prepare private storage; retaining Documents storage (%@)", directoryError.localizedDescription ?: @"unknown error");
+            return;
+        }
+
+        NSString *legacyFiles = [documents stringByAppendingPathComponent:@"Backups"];
+        NSString *legacyApps = [documents stringByAppendingPathComponent:@"AppBackups"];
+        NSString *privateFiles = [appSupport stringByAppendingPathComponent:@"Backups"];
+        NSString *privateApps = [appSupport stringByAppendingPathComponent:@"AppBackups"];
+        NSString *migrationError = nil;
+
+        gWQBackupRoot = wq_migrate_backup_root(legacyFiles, privateFiles, &migrationError) ? privateFiles : legacyFiles;
+        if (migrationError) {
+            wq_log(@"backups: file backup migration deferred; keeping %@ (%@)", legacyFiles, migrationError);
+            migrationError = nil;
+        }
+        gWQAppBackupRoot = wq_migrate_backup_root(legacyApps, privateApps, &migrationError) ? privateApps : legacyApps;
+        if (migrationError)
+            wq_log(@"backups: app backup migration deferred; keeping %@ (%@)", legacyApps, migrationError);
+    });
+#endif
+}
+
 NSString *wq_backup_root(void)
 {
 #ifdef WQ_ACCESS_TESTING
-    if (wq_test_backup_root) return wq_test_backup_root;
+    return wq_test_backup_root;
+#else
+    wq_prepare_backup_storage();
+    return gWQBackupRoot;
 #endif
-    NSString *docs = NSSearchPathForDirectoriesInDomains(NSDocumentDirectory, NSUserDomainMask, YES).firstObject;
-    return [docs stringByAppendingPathComponent:@"Backups"];
 }
 
 NSString *wq_app_backup_root(void)
 {
 #ifdef WQ_ACCESS_TESTING
-    if (wq_test_app_backup_root) return wq_test_app_backup_root;
+    return wq_test_app_backup_root;
+#else
+    wq_prepare_backup_storage();
+    return gWQAppBackupRoot;
 #endif
-    NSString *docs = NSSearchPathForDirectoriesInDomains(NSDocumentDirectory, NSUserDomainMask, YES).firstObject;
-    return [docs stringByAppendingPathComponent:@"AppBackups"];
 }
 
 BOOL wq_is_backup_storage_path(NSString *path)
@@ -887,7 +970,7 @@ BOOL wq_is_backup_storage_path(NSString *path)
     return NO;
 }
 
-// A folder that holds backup storage (WQ Files' own Documents, its
+// A folder that holds backup storage (BAIJ STORE' own Documents, its
 // container): renaming or moving it would take Backups and Recently Deleted
 // out of the app's reach and out of their protection.
 static BOOL wq_holds_backup_storage(NSString *path)
@@ -1733,7 +1816,7 @@ NSString *wq_permission_hint(NSString *path, BOOL forWriting)
     uid_t me = getuid();
     if (wq_stat_allows(&st, forWriting ? 2 : 4)) return nil;   // w / r
     NSString *owner = st.st_uid == 0 ? @"root" : [NSString stringWithFormat:@"uid %d", (int)st.st_uid];
-    return WQLocalizedFormat(@"This file belongs to %@ (mode %o) and only its owner may %@ it. WQ Files reaches the folder, but runs as mobile (uid %d), so no app can %@ this file.",
+    return WQLocalizedFormat(@"This file belongs to %@ (mode %o) and only its owner may %@ it. BAIJ STORE reaches the folder, but runs as mobile (uid %d), so no app can %@ this file.",
             owner, st.st_mode & 07777, forWriting ? WQLocalized(@"change") : WQLocalized(@"read"), (int)me, forWriting ? WQLocalized(@"change") : WQLocalized(@"open"));
 }
 
@@ -3285,7 +3368,7 @@ static BOOL wq_fsgetpath_sees_others(fsid_t fsid, int64_t maxInode, double *idsP
             [areas addObject:wq_sample_area(path)];
         }
     }
-    wq_log(@"scan: fsgetpath sample: %lu of %lu ids resolve, %lu outside WQ Files (ids up to %lld, %.1f s)",
+    wq_log(@"scan: fsgetpath sample: %lu of %lu ids resolve, %lu outside BAIJ STORE (ids up to %lld, %.1f s)",
            (unsigned long)resolved, (unsigned long)sampled, (unsigned long)foreign, (long long)maxInode,
            CFAbsoluteTimeGetCurrent() - started);
     if (areas.count) {
@@ -3627,12 +3710,12 @@ inodeScan:;
     if (cache && ![known[0] count]) {
         wq_log(@"scan: none of the remembered app containers resolve anymore (%lu dropped); checking whether ids still resolve", (unsigned long)dropped);
         if (!wq_fsgetpath_sees_others(fsid, maxInode, &sampleRate)) {
-            wq_log(@"scan: on this iOS version fsgetpath only resolves WQ Files' own files, so containers can't be found by scanning");
+            wq_log(@"scan: on this iOS version fsgetpath only resolves BAIJ STORE' own files, so containers can't be found by scanning");
             return nil;
         }
     }
     if (!cache && !wq_fsgetpath_sees_others(fsid, maxInode, &sampleRate)) {
-        wq_log(@"scan: on this iOS version fsgetpath only resolves WQ Files' own files, so containers can't be found by scanning");
+        wq_log(@"scan: on this iOS version fsgetpath only resolves BAIJ STORE' own files, so containers can't be found by scanning");
         return nil;
     }
     WQScanCancellation *stop = nil;

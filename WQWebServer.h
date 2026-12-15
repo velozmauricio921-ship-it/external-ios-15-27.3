@@ -1,6 +1,6 @@
 //
 //  WQWebServer.h
-//  WQ Files
+//  BAIJ STORE
 //
 //  Wi-Fi sharing (issue #30): a small read-only web server for one folder.
 //  A browser on the same Wi-Fi lists the folder, opens and downloads files and
@@ -48,7 +48,7 @@ NS_ASSUME_NONNULL_BEGIN
 @end
 
 // Settings-style screen that runs the server while it is open: address, QR
-// code, user and password, recent requests. Stops when closed or when WQ Files
+// code, user and password, recent requests. Stops when closed or when BAIJ STORE
 // goes to the background.
 void wq_present_wifi_sharing(UIViewController *host, NSString *root, NSString *title,
                              NSArray<WQWebEntry *> *_Nullable rootEntries, BOOL uploadable);

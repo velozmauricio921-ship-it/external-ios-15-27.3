@@ -9,7 +9,7 @@
 
 ## Fixes
 
-- **LiveContainer** ([#65](https://github.com/kolbicz/WQFiles/issues/65)): inside LiveContainer every app folder was refused, and Reset Access Cache didn't help. LiveContainer gives WQ Files a stand-in App Group folder, while iOS hands out access for the real one. WQ Files now uses the real folder.
+- **LiveContainer** ([#65](https://github.com/kolbicz/WQFiles/issues/65)): inside LiveContainer every app folder was refused, and Reset Access Cache didn't help. LiveContainer gives BAIJ STORE a stand-in App Group folder, while iOS hands out access for the real one. BAIJ STORE now uses the real folder.
 - **Cache Cleaner: Clean stayed grey after a scan** ([#67](https://github.com/kolbicz/WQFiles/issues/67)): since 0.9.11 a finished scan selected nothing. A scan that finishes while the Cache Cleaner is open now selects every row that can be cleaned again, as up to 0.9.10. Results shown again later, e.g. after a restart, still start with nothing selected.
 - **Wi-Fi Sharing uploads:** nothing is saved anymore after you stop sharing, even if an upload was still running. An upload whose name already exists is saved as "name 2" again instead of failing.
 

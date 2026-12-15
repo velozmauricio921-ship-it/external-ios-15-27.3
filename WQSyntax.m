@@ -1,6 +1,6 @@
 //
 //  WQSyntax.m
-//  WQ Files
+//  BAIJ STORE
 //
 
 #import "WQSyntax.h"

@@ -1,6 +1,6 @@
 //
 //  WQArchive.m
-//  WQ Files
+//  BAIJ STORE
 //
 
 #import "WQArchive.h"

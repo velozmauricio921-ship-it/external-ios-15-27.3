@@ -1,6 +1,6 @@
 //
 //  WQSharing.m
-//  WQ Files temporary exports and share sheets
+//  BAIJ STORE temporary exports and share sheets
 //  GPL-3.0-or-later.
 //
 
@@ -195,7 +195,7 @@ void wq_share(UIViewController *host, NSString *path, UIView *source)
 
 static NSString *wq_zip_name(NSString *dir);
 
-// Zips a folder (WQ Files' own ZIP writer) and opens the
+// Zips a folder (BAIJ STORE' own ZIP writer) and opens the
 // share sheet, so a backup can go out over AirDrop, Files, Mail…
 void wq_share_folder(UIViewController *host, NSString *dir, NSString *zipName, UIView *source)
 {
@@ -231,7 +231,7 @@ void wq_share_folder(UIViewController *host, NSString *dir, NSString *zipName, U
         NSString *outDir = wq_unique_export_directory();
         preparation.exportDir = outDir;
         NSString *zip = outDir ? [outDir stringByAppendingPathComponent:[safe stringByAppendingPathExtension:@"zip"]] : nil;
-        // WQ Files' own ZIP writer, reading through access tokens. iOS's
+        // BAIJ STORE' own ZIP writer, reading through access tokens. iOS's
         // folder zipper (NSFileCoordinator) gives up on the whole folder when
         // one file refuses reading, and every app folder holds a root-only
         // metadata plist; those files are left out here instead.

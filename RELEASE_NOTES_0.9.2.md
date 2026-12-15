@@ -5,16 +5,16 @@
 
 ## New
 
-- **Edit SQLite databases** ([#21](https://github.com/kolbicz/WQFiles/issues/21)): open a database, tap **Edit**, then tap a value in a row to change it, swipe a row to delete it, or run any SQL. Changes go to WQ Files' copy until you tap **Save**.
-  - **Force-quit the app before saving** (swipe it away in the app switcher). WQ Files can't tell whether it's running, and saving while it runs can corrupt its data.
-  - Before writing, WQ Files checks the copy with SQLite's integrity check and refuses if the app changed its database since you opened it. The previous database goes to **Backups**.
+- **Edit SQLite databases** ([#21](https://github.com/kolbicz/WQFiles/issues/21)): open a database, tap **Edit**, then tap a value in a row to change it, swipe a row to delete it, or run any SQL. Changes go to BAIJ STORE' copy until you tap **Save**.
+  - **Force-quit the app before saving** (swipe it away in the app switcher). BAIJ STORE can't tell whether it's running, and saving while it runs can corrupt its data.
+  - Before writing, BAIJ STORE checks the copy with SQLite's integrity check and refuses if the app changed its database since you opened it. The previous database goes to **Backups**.
   - Binary values and WITHOUT ROWID tables can be changed with SQL only. Files in Backups open read-only; with **Allow Deleting** off, rows can't be deleted by swiping.
 - **Korean** ([#40](https://github.com/kolbicz/WQFiles/pull/40), thanks [hooray804](https://github.com/hooray804)).
 
 ## Fixed
 
 - **Arabic:** corrections to the newer strings from [hfip](https://github.com/hfip) ([#39](https://github.com/kolbicz/WQFiles/issues/39)).
-- **Empty app lists after an iOS update:** if WQ Files remembered an earlier scan of the app folders and none of them could be found anymore, it showed an empty list without saying why. It now checks again and reports the reason in the Log.
+- **Empty app lists after an iOS update:** if BAIJ STORE remembered an earlier scan of the app folders and none of them could be found anymore, it showed an empty list without saying why. It now checks again and reports the reason in the Log.
 - **Cache Cleaner** says when no app folders were found, even if the scan was otherwise incomplete.
 
 ## Credit

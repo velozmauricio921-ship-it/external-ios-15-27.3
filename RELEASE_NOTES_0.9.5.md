@@ -5,11 +5,11 @@
 
 ## New
 
-- **iOS 27.3 beta** ([#50](https://github.com/kolbicz/WQFiles/issues/50)): WQ Files reads the app database of iOS 27.3, where app extensions are stored differently. Before, most folders on 27.3 stayed unidentified, and the Cache Cleaner couldn't clean them.
-- **Turkish**, and a **flag next to each language** under **Language** in WQ Files' Settings.
-- **Import several files at once with Replace All** ([#49](https://github.com/kolbicz/WQFiles/issues/49)): when some names already exist, WQ Files asks once: **Replace All** (each replaced file is backed up first) or **Keep Both**.
+- **iOS 27.3 beta** ([#50](https://github.com/kolbicz/WQFiles/issues/50)): BAIJ STORE reads the app database of iOS 27.3, where app extensions are stored differently. Before, most folders on 27.3 stayed unidentified, and the Cache Cleaner couldn't clean them.
+- **Turkish**, and a **flag next to each language** under **Language** in BAIJ STORE' Settings.
+- **Import several files at once with Replace All** ([#49](https://github.com/kolbicz/WQFiles/issues/49)): when some names already exist, BAIJ STORE asks once: **Replace All** (each replaced file is backed up first) or **Keep Both**.
 - **Rename in Select** ([#41](https://github.com/kolbicz/WQFiles/issues/41)): with one item selected, **Rename** is in the toolbar.
-- **Restore edited app backups:** a backup whose files were swapped afterwards, for example with files from another backup tool, used to be refused. WQ Files now says which parts changed and offers **Restore Anyway**. The app's current data is still backed up first.
+- **Restore edited app backups:** a backup whose files were swapped afterwards, for example with files from another backup tool, used to be refused. BAIJ STORE now says which parts changed and offers **Restore Anyway**. The app's current data is still backed up first.
 
 ## Changed
 
@@ -30,7 +30,7 @@
 
 ## Fixed
 
-- **Deleting a folder:** if the folder was replaced while it was being deleted, the replacement could be deleted instead. WQ Files now stops. Rename, move and Move Here also check that the item is still the one you selected.
+- **Deleting a folder:** if the folder was replaced while it was being deleted, the replacement could be deleted instead. BAIJ STORE now stops. Rename, move and Move Here also check that the item is still the one you selected.
 - **ZIP files with a comment** could extract as empty.
 - **App backups** of apps with sockets or pipes failed their check.
 - **Recently Deleted** could show an older copy when more than nine backups were made in the same second.

@@ -1,6 +1,6 @@
 //
 //  WQSQLiteSave.h
-//  WQ Files
+//  BAIJ STORE
 //
 //  Installs an edited private copy using SQLite's destination transaction.
 //  Refuses changed sources and unfinished rollback journals. The target app

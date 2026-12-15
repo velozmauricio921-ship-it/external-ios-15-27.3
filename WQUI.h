@@ -1,6 +1,6 @@
 //
 //  WQUI.h
-//  WQ Files shared UI helpers
+//  BAIJ STORE shared UI helpers
 //
 
 #import <UIKit/UIKit.h>
@@ -57,7 +57,7 @@ CGFloat wq_content_bottom_inset(UIViewController *vc);
 void wq_set_table_empty_state(UITableView *table, NSString *_Nullable symbol, NSString *_Nullable title, NSString *_Nullable subtitle);
 UIAlertAction *wq_alert_action(NSString *title, UIAlertActionStyle style, void (^_Nullable handler)(UIAlertAction *));
 NSString *wq_size_text(unsigned long long size);
-// "WQ Files <version> (<build>)".
+// "BAIJ STORE <version> (<build>)".
 NSString *wq_app_version_line(void);
 NSString *wq_app_build_tag(void);
 // Height of the strip wq_device_header draws (16 pt of space follow it).
@@ -131,7 +131,7 @@ WQPrismPalette *wq_prism_palette(BOOL dark);
 
 // Read-only scan orchestration runs separately from mutations. Directory-sized
 // measurement steps rejoin wq_io(), so foreground requests can run between them.
-// Registered at launch: scans pause when WQ Files goes to the background,
+// Registered at launch: scans pause when BAIJ STORE goes to the background,
 // unless keepRunning() says a full scan still has background time.
 void wq_scan_lifecycle_install(BOOL (*_Nullable keepRunning)(void));
 void wq_scan_pause_for_background(void);

@@ -1,6 +1,6 @@
 //
 //  WQTextSupport.h
-//  WQ Files
+//  BAIJ STORE
 //
 //  Pure text helpers (no UIKit), so they can be tested.
 //

@@ -1,6 +1,6 @@
 //
 //  WQHexViewerHelpers.h
-//  WQ Files
+//  BAIJ STORE
 //
 //  Small Foundation-portable validation helpers for the hex viewer.
 //

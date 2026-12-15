@@ -1,6 +1,6 @@
 //
 //  WQMediaStream.m
-//  WQ Files
+//  BAIJ STORE
 //
 
 #import "WQMediaStream.h"

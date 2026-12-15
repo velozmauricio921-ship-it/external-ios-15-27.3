@@ -1,6 +1,6 @@
 //
 //  WQLaunchServices.h
-//  WQ Files
+//  BAIJ STORE
 //
 
 #import <Foundation/Foundation.h>

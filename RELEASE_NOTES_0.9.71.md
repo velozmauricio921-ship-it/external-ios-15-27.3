@@ -8,7 +8,7 @@ Fixes hotd0g on iOS 15, which 0.9.70 broke.
 
 ## Fixed
 
-- **iOS 15:** every folder was refused ("Other apps' folders" failed in the startup check), sideloaded and with TrollStore alike. iOS 15 answers hotd0g's requests without two fields that later versions send, and WQ Files discarded the answer when they were missing. Tested on iPadOS 15.8.8, sideloaded and with TrollStore.
+- **iOS 15:** every folder was refused ("Other apps' folders" failed in the startup check), sideloaded and with TrollStore alike. iOS 15 answers hotd0g's requests without two fields that later versions send, and BAIJ STORE discarded the answer when they were missing. Tested on iPadOS 15.8.8, sideloaded and with TrollStore.
 - **Access note:** it no longer says hotd0g reaches Library on iOS 18 and earlier; folders there are refused (#98).
 
 Everything else is as in [0.9.70](https://github.com/kolbicz/WQFiles/releases/tag/v0.9.70): no more worn-out Siri Shortcuts service, a TrollStore build (WQFiles-trollstore.tipa), app names on iOS 16.4 to 18, the Spectrum theme, Favorites and Exclude by long press.

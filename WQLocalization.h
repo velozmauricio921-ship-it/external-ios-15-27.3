@@ -1,6 +1,6 @@
 //
 //  WQLocalization.h
-//  WQ Files
+//  BAIJ STORE
 //
 //  Shared runtime localization helpers. English source strings are the keys;
 //  the <lang>.lproj tables supply the translations and en.lproj is the
@@ -18,7 +18,7 @@
 
 NS_ASSUME_NONNULL_BEGIN
 
-// The language picked in WQ Files' Settings is stored under this key. Its
+// The language picked in BAIJ STORE' Settings is stored under this key. Its
 // table is loaded directly, so the choice doesn't depend on iOS applying
 // AppleLanguages at launch: an app run inside another app's process
 // (LiveContainer) starts in the host's language whatever it stored (#77).

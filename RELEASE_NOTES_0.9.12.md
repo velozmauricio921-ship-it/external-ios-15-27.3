@@ -5,14 +5,14 @@
 
 ## New
 
-- **Wi-Fi Sharing** ([#30](https://github.com/kolbicz/WQFiles/issues/30)): a folder's **⋯ menu → Share on Wi-Fi…** opens a web page for that folder in any browser on the same Wi-Fi, so no Mac or AirDrop is needed. Browse, open and download files, and download folders as ZIP. With **Allow Uploads** you can add files by button or drag and drop; nothing is ever overwritten or deleted. It's password protected: user `wq`, with a new random password each time or a fixed one in **Settings → Sharing Password**, kept in the keychain. Sharing stops when you close the screen or leave WQ Files, and the page follows the app's design and theme.
-- **Themes:** **Settings → Theme** with Default, Custom Color, and the built-in **Midnight** and **Sunset**. Import your own `.wqtheme` files: small JSON files with background, glows, accent and card colors for dark and light mode. Open one with WQ Files or use **Import Theme…**. **Export Current Colors…** gives you a starting point. The format is in the [README](https://github.com/kolbicz/WQFiles#themes). **Plain Background** works with every theme.
+- **Wi-Fi Sharing** ([#30](https://github.com/kolbicz/WQFiles/issues/30)): a folder's **⋯ menu → Share on Wi-Fi…** opens a web page for that folder in any browser on the same Wi-Fi, so no Mac or AirDrop is needed. Browse, open and download files, and download folders as ZIP. With **Allow Uploads** you can add files by button or drag and drop; nothing is ever overwritten or deleted. It's password protected: user `wq`, with a new random password each time or a fixed one in **Settings → Sharing Password**, kept in the keychain. Sharing stops when you close the screen or leave BAIJ STORE, and the page follows the app's design and theme.
+- **Themes:** **Settings → Theme** with Default, Custom Color, and the built-in **Midnight** and **Sunset**. Import your own `.wqtheme` files: small JSON files with background, glows, accent and card colors for dark and light mode. Open one with BAIJ STORE or use **Import Theme…**. **Export Current Colors…** gives you a starting point. The format is in the [README](https://github.com/kolbicz/WQFiles#themes). **Plain Background** works with every theme.
 - **Recent:** a clock button on the start screen lists the folders and files you opened last, with the app they belong to.
 - **Progress bars** while App Data, Extension Data and the Apps list are loading.
 
 ## Fixes
 
-- **Frozen screen:** WQ Files could freeze while the Apps list showed its first icons, until iOS closed it.
+- **Frozen screen:** BAIJ STORE could freeze while the Apps list showed its first icons, until iOS closed it.
 - **Scan badge:** the tab bar shows a spinner while a scan runs and a clock while it waits. iPad now gets the same instead of a red badge.
 - **Go to Path** suggests the path on the clipboard or the last one you opened, instead of `/private/var/`, which can't be opened.
 

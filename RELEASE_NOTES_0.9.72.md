@@ -19,7 +19,7 @@ The Cache Cleaner works on iOS 15 again, a Home button on every folder screen, G
 
 ## Fixed
 
-- **iOS 15: Cache Cleaner and other changes failed (#102).** iOS 15 refuses the step-by-step folder walk WQ Files uses to rule out symbolic links, so cleaning, deleting and saving ended in "Operation not permitted". WQ Files now opens the folder in one call and checks that its real path is exactly the one requested. Tested on iPadOS 15.8.8: the Cache Cleaner freed 3.98 GB. iPadOS 27.0.1 is unchanged.
+- **iOS 15: Cache Cleaner and other changes failed (#102).** iOS 15 refuses the step-by-step folder walk BAIJ STORE uses to rule out symbolic links, so cleaning, deleting and saving ended in "Operation not permitted". BAIJ STORE now opens the folder in one call and checks that its real path is exactly the one requested. Tested on iPadOS 15.8.8: the Cache Cleaner freed 3.98 GB. iPadOS 27.0.1 is unchanged.
 - **Exclude:** excluding an app sometimes seemed to do nothing until you tapped it a second time; Apps and the Cache Cleaner redrew with the old list. Now it takes effect at once.
 - **Cache Cleaner:**
   - Including an excluded app again no longer re-selects caches you had unchecked by hand, so the next Clean can't delete what you kept.
@@ -44,7 +44,7 @@ The Cache Cleaner works on iOS 15 again, a Home button on every folder screen, G
 
 ## Docs
 
-- [How to sideload WQ Files](https://github.com/kolbicz/WQFiles/blob/main/docs/sideloading.md) properly.
+- [How to sideload BAIJ STORE](https://github.com/kolbicz/WQFiles/blob/main/docs/sideloading.md) properly.
 
 ## Credit
 

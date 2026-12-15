@@ -1,6 +1,6 @@
 //
 //  WQHexViewer.m
-//  WQ Files
+//  BAIJ STORE
 //
 //  GPL-3.0-or-later.
 //
