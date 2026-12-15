@@ -66,17 +66,30 @@ jobs:
         env:
           WQ_ENTITLEMENTS: ${{ inputs.entitlement_profile == 'hotd0g' && 'entitlements-hotd0g.plist' || 'entitlements.plist' }}
           WQFILES_FINAL_IPA: BAIJ-STORE.ipa
-          WQ_SKIP_PREFLIGHT: "1"
           WQ_AUTH_API_URL: ${{ vars.WQ_AUTH_API_URL || secrets.WQ_AUTH_API_URL }}
           WQ_AUTH_PROFILE_ID: ${{ inputs.auth_profile_id }}
-        run: |
-          echo "::warning::Regression tests skipped by build policy"
-          ./build.sh
+        run: ./build.sh
+
+      - name: Build TrollStore TIPA
+        env:
+          WQ_ENTITLEMENTS: entitlements-trollstore.plist
+          WQFILES_FINAL_IPA: WQFiles-trollstore.tipa
+          WQ_AUTH_API_URL: ${{ vars.WQ_AUTH_API_URL || secrets.WQ_AUTH_API_URL }}
+          WQ_AUTH_PROFILE_ID: ${{ inputs.auth_profile_id }}
+        run: ./build.sh
 
       - name: Upload IPA
         uses: actions/upload-artifact@v4
         with:
           name: BAIJ-STORE
           path: BAIJ-STORE.ipa
+          retention-days: 1
+          if-no-files-found: error
+
+      - name: Upload TrollStore TIPA
+        uses: actions/upload-artifact@v4
+        with:
+          name: WQFiles-trollstore
+          path: WQFiles-trollstore.tipa
           retention-days: 1
           if-no-files-found: error
