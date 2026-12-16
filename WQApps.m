@@ -10,7 +10,6 @@
 #import "WQUI.h"
 #import "WQScanTask.h"
 #import "WQScanJournal.h"
-#import "WQSharing.h"
 #import "WQAccess.h"
 #import "WQLaunchServices.h"
 #import "WQHealth.h"
@@ -2321,9 +2320,6 @@ static void WQAppScanWatch(WQScanCancellation *cancellation, NSUInteger lastSeri
         [sheet addAction:wq_alert_action(title, UIAlertActionStyleDefault, ^(UIAlertAction *__unused a) {
             [self pickBackupToRestore:app from:[tableView cellForRowAtIndexPath:indexPath]];
         })];
-        [sheet addAction:wq_alert_action([self shareBackupTitle:app], UIAlertActionStyleDefault, ^(UIAlertAction *__unused a) {
-            [self pickBackupToShare:app from:[tableView cellForRowAtIndexPath:indexPath]];
-        })];
     }
     if (wq_deleting_allowed()) {
         [sheet addAction:wq_alert_action(@"Clear Data…", UIAlertActionStyleDestructive, ^(UIAlertAction *__unused a) {
@@ -2713,9 +2709,6 @@ static void wq_import_discard_copy(NSURL *url)
         [sheet addAction:wq_alert_action(title, UIAlertActionStyleDefault, ^(UIAlertAction *__unused a) {
             [self pickBackupToRestore:group from:source];
         })];
-        [sheet addAction:wq_alert_action([self shareBackupTitle:group], UIAlertActionStyleDefault, ^(UIAlertAction *__unused a) {
-            [self pickBackupToShare:group from:source];
-        })];
     }
     // The way in for a group backup shared from another device.
     [sheet addAction:wq_alert_action(@"Import as Backup…", UIAlertActionStyleDefault, ^(UIAlertAction *__unused a) {
@@ -2810,32 +2803,6 @@ static void wq_import_discard_copy(NSURL *url)
     for (NSDictionary *__unused b in backups) {
         [sheet addAction:wq_alert_action(WQVerbatim(wq_backup_label(b)), UIAlertActionStyleDefault, ^(UIAlertAction *__unused a) { [self confirmRestore:app from:b]; })];
     }
-    [sheet addAction:wq_alert_action(@"Cancel", UIAlertActionStyleCancel, nil)];
-    sheet.popoverPresentationController.sourceView = source ?: self.view;
-    sheet.popoverPresentationController.sourceRect = (source ?: self.view).bounds;
-    [self presentViewController:sheet animated:YES completion:nil];
-}
-
-// Sharing: the newest backup when there is one, otherwise any of them. The
-// ZIP is what Import as Backup takes on another device.
-- (NSString *)shareBackupTitle:(WQAppItem *)app
-{
-    return app.backups.count > 1 ? WQLocalizedFormat(@"Share a Backup… (%lu)", (unsigned long)app.backups.count)
-                                 : WQLocalized(@"Share Latest Backup (AirDrop…)");
-}
-
-- (void)pickBackupToShare:(WQAppItem *)app from:(UIView *)source
-{
-    NSArray *backups = app.backups;
-    NSString *name = app.isGroup ? app.bundleID : app.name;
-    void (^share)(NSDictionary *) = ^(NSDictionary *backup) {
-        NSString *path = backup[@"path"];
-        wq_share_folder(self, path, [NSString stringWithFormat:@"%@ %@", name, path.lastPathComponent], source);
-    };
-    if (backups.count <= 1) { if (backups.firstObject) share(backups.firstObject); return; }
-    UIAlertController *sheet = wq_alert_controller(@"Share which backup?", WQVerbatim(name), UIAlertControllerStyleActionSheet);
-    for (NSDictionary *b in backups)
-        [sheet addAction:wq_alert_action(WQVerbatim(wq_backup_label(b)), UIAlertActionStyleDefault, ^(UIAlertAction *__unused a) { share(b); })];
     [sheet addAction:wq_alert_action(@"Cancel", UIAlertActionStyleCancel, nil)];
     sheet.popoverPresentationController.sourceView = source ?: self.view;
     sheet.popoverPresentationController.sourceRect = (source ?: self.view).bounds;

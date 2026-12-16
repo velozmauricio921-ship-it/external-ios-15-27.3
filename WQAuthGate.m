@@ -338,6 +338,12 @@ BOOL wq_auth_has_valid_session(void)
     return license.length > 0 && wq_auth_session_is_valid(license);
 }
 
+NSDate * _Nullable wq_auth_license_expiry_date(void)
+{
+    if (!wq_auth_has_valid_session()) return nil;
+    return wq_auth_expiry([NSUserDefaults.standardUserDefaults stringForKey:kWQAuthExpiryKey]);
+}
+
 static BOOL wq_auth_should_force_logout(void)
 {
     NSUserDefaults *defaults = NSUserDefaults.standardUserDefaults;
@@ -663,8 +669,10 @@ static void wq_auth_validate(NSString *license, WQAuthCompletion completion)
     UITextField *_licenseField;
     UISwitch *_rememberSwitch;
     UIButton *_continueButton;
+    UIButton *_visibilityButton;
     UIActivityIndicatorView *_spinner;
     UILabel *_statusLabel;
+    BOOL _licenseVisible;
     BOOL _validating;
     BOOL _sessionCheckInFlight;
     NSString *_activeLicense;
@@ -676,14 +684,14 @@ static void wq_auth_validate(NSString *license, WQAuthCompletion completion)
     [super viewDidLoad];
     [[NSNotificationCenter defaultCenter] addObserver:self selector:@selector(appDidBecomeActive:) name:UIApplicationDidBecomeActiveNotification object:nil];
     self.title = @"BAIJ STORE";
-    self.view.backgroundColor = UIColor.systemGroupedBackgroundColor;
-    self.view.tintColor = wq_theme_accent();
+    self.view.backgroundColor = [UIColor colorWithRed:0.025 green:0.045 blue:0.075 alpha:1.0];
+    self.view.tintColor = [UIColor colorWithRed:0.02 green:0.70 blue:0.82 alpha:1.0];
     [self buildInterface];
     BOOL configured = wq_auth_is_configured();
     _licenseField.enabled = configured;
     _continueButton.enabled = configured;
     if (!configured) {
-        _statusLabel.text = @"KeyAuth no está configurado para esta compilación.";
+        _statusLabel.text = WQLocalized(@"KeyAuth is not configured for this build.");
         _statusLabel.textColor = UIColor.systemRedColor;
         return;
     }
@@ -701,79 +709,108 @@ static void wq_auth_validate(NSString *license, WQAuthCompletion completion)
     UIScrollView *scroll = [UIScrollView new];
     scroll.translatesAutoresizingMaskIntoConstraints = NO;
     scroll.alwaysBounceVertical = YES;
+    scroll.keyboardDismissMode = UIScrollViewKeyboardDismissModeInteractive;
     [self.view addSubview:scroll];
     UIStackView *stack = [[UIStackView alloc] initWithFrame:CGRectZero];
     stack.translatesAutoresizingMaskIntoConstraints = NO;
     stack.axis = UILayoutConstraintAxisVertical;
     stack.alignment = UIStackViewAlignmentFill;
-    stack.spacing = 22;
+    stack.spacing = 12;
 
-    UIView *brandTile = [UIView new];
-    brandTile.translatesAutoresizingMaskIntoConstraints = NO;
-    brandTile.backgroundColor = wq_theme_accent();
-    brandTile.layer.cornerRadius = 17;
-    brandTile.layer.cornerCurve = kCACornerCurveContinuous;
-    brandTile.clipsToBounds = YES;
-    UIImageView *icon = [[UIImageView alloc] initWithImage:([UIImage imageNamed:@"AppIcon1024"] ?: [UIImage systemImageNamed:@"key.horizontal.fill"])];
+    UIImageView *icon = [[UIImageView alloc] initWithImage:[UIImage imageNamed:@"AppIcon1024"]];
     icon.translatesAutoresizingMaskIntoConstraints = NO;
     icon.contentMode = UIViewContentModeScaleAspectFit;
-    icon.tintColor = UIColor.whiteColor;
-    [brandTile addSubview:icon];
+    icon.layer.cornerRadius = 18;
+    icon.layer.cornerCurve = kCACornerCurveContinuous;
+    icon.layer.borderWidth = 1;
+    icon.layer.borderColor = [UIColor colorWithWhite:1 alpha:0.16].CGColor;
+    icon.clipsToBounds = YES;
     [NSLayoutConstraint activateConstraints:@[
-        [brandTile.widthAnchor constraintEqualToConstant:58], [brandTile.heightAnchor constraintEqualToConstant:58],
-        [icon.centerXAnchor constraintEqualToAnchor:brandTile.centerXAnchor], [icon.centerYAnchor constraintEqualToAnchor:brandTile.centerYAnchor],
-        [icon.widthAnchor constraintEqualToConstant:28], [icon.heightAnchor constraintEqualToConstant:28],
+        [icon.widthAnchor constraintEqualToConstant:72], [icon.heightAnchor constraintEqualToConstant:72],
     ]];
-    UIView *brandRow = [UIView new];
-    brandRow.translatesAutoresizingMaskIntoConstraints = NO;
-    [brandRow addSubview:brandTile];
+    UIView *logoRow = [UIView new];
+    logoRow.translatesAutoresizingMaskIntoConstraints = NO;
+    [logoRow addSubview:icon];
     [NSLayoutConstraint activateConstraints:@[
-        [brandRow.heightAnchor constraintEqualToConstant:58],
-        [brandTile.centerXAnchor constraintEqualToAnchor:brandRow.centerXAnchor],
-        [brandTile.centerYAnchor constraintEqualToAnchor:brandRow.centerYAnchor],
+        [logoRow.heightAnchor constraintEqualToConstant:72],
+        [icon.centerXAnchor constraintEqualToAnchor:logoRow.centerXAnchor],
+        [icon.centerYAnchor constraintEqualToAnchor:logoRow.centerYAnchor],
     ]];
     UILabel *title = [UILabel new];
     title.text = @"BAIJ STORE";
-    title.font = [UIFont systemFontOfSize:28 weight:UIFontWeightBold];
+    title.font = [UIFont systemFontOfSize:25 weight:UIFontWeightBold];
     title.adjustsFontForContentSizeCategory = YES;
     title.textAlignment = NSTextAlignmentCenter;
-    title.numberOfLines = 0;
+    title.textColor = UIColor.whiteColor;
+    title.numberOfLines = 1;
     UILabel *message = [UILabel new];
-    message.text = @"Inicia sesión con tu licencia de KeyAuth para continuar.";
-    message.font = [UIFont preferredFontForTextStyle:UIFontTextStyleBody];
-    message.textColor = UIColor.secondaryLabelColor;
+    message.text = WQLocalized(@"Activate your access key");
+    message.font = [UIFont preferredFontForTextStyle:UIFontTextStyleSubheadline];
+    message.textColor = [UIColor colorWithWhite:1 alpha:0.64];
     message.numberOfLines = 0;
     message.textAlignment = NSTextAlignmentCenter;
+
+    UILabel *keyLabel = [UILabel new];
+    keyLabel.text = WQLocalized(@"Key").uppercaseString;
+    keyLabel.font = [UIFont systemFontOfSize:10 weight:UIFontWeightSemibold];
+    keyLabel.textColor = [UIColor colorWithRed:0.34 green:0.78 blue:0.88 alpha:1.0];
+    keyLabel.adjustsFontForContentSizeCategory = YES;
+
     _licenseField = [UITextField new];
-    _licenseField.borderStyle = UITextBorderStyleRoundedRect;
-    _licenseField.placeholder = @"Licencia";
-    _licenseField.backgroundColor = UIColor.tertiarySystemBackgroundColor;
-    _licenseField.layer.cornerRadius = 12;
+    _licenseField.borderStyle = UITextBorderStyleNone;
+    _licenseField.placeholder = WQLocalized(@"Key");
+    _licenseField.backgroundColor = [UIColor colorWithWhite:0 alpha:0.20];
+    _licenseField.textColor = UIColor.whiteColor;
+    _licenseField.tintColor = self.view.tintColor;
+    _licenseField.layer.borderWidth = 1;
+    _licenseField.layer.borderColor = [UIColor colorWithRed:0.24 green:0.66 blue:0.77 alpha:0.58].CGColor;
+    _licenseField.layer.cornerRadius = 14;
     _licenseField.layer.cornerCurve = kCACornerCurveContinuous;
     _licenseField.clipsToBounds = YES;
+    _licenseField.secureTextEntry = YES;
     _licenseField.autocorrectionType = UITextAutocorrectionTypeNo;
     _licenseField.autocapitalizationType = UITextAutocapitalizationTypeNone;
     _licenseField.returnKeyType = UIReturnKeyGo;
+    _licenseField.accessibilityLabel = WQLocalized(@"Key");
     [_licenseField addTarget:self action:@selector(submit) forControlEvents:UIControlEventEditingDidEndOnExit];
     [_licenseField.heightAnchor constraintEqualToConstant:50].active = YES;
+    UIImageView *keyIcon = [[UIImageView alloc] initWithImage:[UIImage imageNamed:@"AppIcon1024"]];
+    keyIcon.contentMode = UIViewContentModeScaleAspectFit;
+    keyIcon.frame = CGRectMake(0, 0, 22, 22);
+    UIView *keyContainer = [[UIView alloc] initWithFrame:CGRectMake(0, 0, 42, 44)];
+    keyIcon.center = CGPointMake(22, 22);
+    [keyContainer addSubview:keyIcon];
+    _licenseField.leftView = keyContainer;
+    _licenseField.leftViewMode = UITextFieldViewModeAlways;
+    _visibilityButton = [UIButton buttonWithType:UIButtonTypeSystem];
+    [_visibilityButton setImage:[UIImage systemImageNamed:@"eye"] forState:UIControlStateNormal];
+    _visibilityButton.tintColor = [UIColor colorWithWhite:1 alpha:0.72];
+    _visibilityButton.frame = CGRectMake(0, 0, 44, 44);
+    _visibilityButton.accessibilityLabel = WQLocalized(@"Show license");
+    [_visibilityButton addTarget:self action:@selector(toggleLicenseVisibility) forControlEvents:UIControlEventTouchUpInside];
+    _licenseField.rightView = _visibilityButton;
+    _licenseField.rightViewMode = UITextFieldViewModeAlways;
 
     UIButtonConfiguration *button = [UIButtonConfiguration filledButtonConfiguration];
-    button.title = @"Continuar";
+    button.title = WQLocalized(@"Activate key");
     button.image = [UIImage systemImageNamed:@"arrow.right"];
     button.imagePlacement = NSDirectionalRectEdgeTrailing;
     button.imagePadding = 8;
-    button.cornerStyle = UIButtonConfigurationCornerStyleMedium;
-    button.baseBackgroundColor = wq_theme_accent();
+    button.cornerStyle = UIButtonConfigurationCornerStyleLarge;
+    button.baseBackgroundColor = [UIColor colorWithRed:0.02 green:0.68 blue:0.80 alpha:1.0];
+    button.baseForegroundColor = UIColor.whiteColor;
     _continueButton = [UIButton buttonWithConfiguration:button primaryAction:[UIAction actionWithHandler:^(__unused UIAction *action) {
         [self submit];
     }]];
     [_continueButton.heightAnchor constraintEqualToConstant:50].active = YES;
-    _continueButton.accessibilityHint = @"Valida la licencia con KeyAuth";
+    _continueButton.accessibilityHint = WQLocalized(@"Activate your access key");
 
     _rememberSwitch = [UISwitch new];
+    _rememberSwitch.onTintColor = [UIColor colorWithRed:0.02 green:0.68 blue:0.80 alpha:1.0];
     UILabel *rememberLabel = [UILabel new];
-    rememberLabel.text = @"Recordar licencia en este dispositivo";
-    rememberLabel.font = [UIFont preferredFontForTextStyle:UIFontTextStyleSubheadline];
+    rememberLabel.text = WQLocalized(@"Remember license on this device");
+    rememberLabel.textColor = [UIColor colorWithWhite:1 alpha:0.86];
+    rememberLabel.font = [UIFont preferredFontForTextStyle:UIFontTextStyleFootnote];
     rememberLabel.numberOfLines = 0;
     UIStackView *rememberRow = [[UIStackView alloc] initWithArrangedSubviews:@[rememberLabel, _rememberSwitch]];
     rememberRow.axis = UILayoutConstraintAxisHorizontal;
@@ -783,48 +820,41 @@ static void wq_auth_validate(NSString *license, WQAuthCompletion completion)
     UIStackView *progressRow = [[UIStackView alloc] initWithFrame:CGRectZero];
     progressRow.axis = UILayoutConstraintAxisVertical;
     progressRow.alignment = UIStackViewAlignmentCenter;
-    progressRow.spacing = 8;
+    progressRow.spacing = 7;
     _spinner = [[UIActivityIndicatorView alloc] initWithActivityIndicatorStyle:UIActivityIndicatorViewStyleMedium];
     _spinner.hidesWhenStopped = YES;
+    _spinner.color = [UIColor colorWithRed:0.15 green:0.76 blue:0.91 alpha:1.0];
     _statusLabel = [UILabel new];
     _statusLabel.font = [UIFont preferredFontForTextStyle:UIFontTextStyleFootnote];
-    _statusLabel.textColor = UIColor.secondaryLabelColor;
+    _statusLabel.textColor = [UIColor colorWithWhite:1 alpha:0.72];
     _statusLabel.numberOfLines = 0;
     _statusLabel.textAlignment = NSTextAlignmentCenter;
     [progressRow addArrangedSubview:_spinner];
     [progressRow addArrangedSubview:_statusLabel];
 
-    UIStackView *form = [[UIStackView alloc] initWithArrangedSubviews:@[_licenseField, _continueButton, rememberRow, progressRow]];
+    UIStackView *form = [[UIStackView alloc] initWithArrangedSubviews:@[keyLabel, _licenseField, _continueButton, rememberRow, progressRow]];
     form.axis = UILayoutConstraintAxisVertical;
     form.alignment = UIStackViewAlignmentFill;
-    form.spacing = 16;
+    form.spacing = 13;
 
     UIView *surface = [UIView new];
     surface.translatesAutoresizingMaskIntoConstraints = NO;
-    surface.layer.cornerRadius = 24;
+    surface.layer.cornerRadius = 21;
     surface.layer.cornerCurve = kCACornerCurveContinuous;
     surface.clipsToBounds = YES;
     surface.layer.borderWidth = 1;
-    surface.layer.borderColor = UIColor.separatorColor.CGColor;
-    surface.backgroundColor = UIColor.secondarySystemGroupedBackgroundColor;
-    UIVisualEffectView *blur = [[UIVisualEffectView alloc] initWithEffect:[UIBlurEffect effectWithStyle:UIBlurEffectStyleSystemMaterial]];
-    blur.translatesAutoresizingMaskIntoConstraints = NO;
-    blur.userInteractionEnabled = NO;
-    [surface addSubview:blur];
-    [NSLayoutConstraint activateConstraints:@[
-        [blur.topAnchor constraintEqualToAnchor:surface.topAnchor], [blur.bottomAnchor constraintEqualToAnchor:surface.bottomAnchor],
-        [blur.leadingAnchor constraintEqualToAnchor:surface.leadingAnchor], [blur.trailingAnchor constraintEqualToAnchor:surface.trailingAnchor],
-    ]];
+    surface.layer.borderColor = [UIColor colorWithRed:0.12 green:0.58 blue:0.70 alpha:0.64].CGColor;
+    surface.backgroundColor = [UIColor colorWithRed:0.035 green:0.075 blue:0.11 alpha:0.92];
     [surface addSubview:form];
     form.translatesAutoresizingMaskIntoConstraints = NO;
     [NSLayoutConstraint activateConstraints:@[
-        [form.topAnchor constraintEqualToAnchor:surface.topAnchor constant:22],
-        [form.bottomAnchor constraintEqualToAnchor:surface.bottomAnchor constant:-22],
-        [form.leadingAnchor constraintEqualToAnchor:surface.leadingAnchor constant:20],
-        [form.trailingAnchor constraintEqualToAnchor:surface.trailingAnchor constant:-20],
+        [form.topAnchor constraintEqualToAnchor:surface.topAnchor constant:19],
+        [form.bottomAnchor constraintEqualToAnchor:surface.bottomAnchor constant:-19],
+        [form.leadingAnchor constraintEqualToAnchor:surface.leadingAnchor constant:17],
+        [form.trailingAnchor constraintEqualToAnchor:surface.trailingAnchor constant:-17],
     ]];
 
-    [stack addArrangedSubview:brandRow];
+    [stack addArrangedSubview:logoRow];
     [stack addArrangedSubview:title];
     [stack addArrangedSubview:message];
     [stack addArrangedSubview:surface];
@@ -833,14 +863,25 @@ static void wq_auth_validate(NSString *license, WQAuthCompletion completion)
     [NSLayoutConstraint activateConstraints:@[
         [scroll.topAnchor constraintEqualToAnchor:safe.topAnchor], [scroll.bottomAnchor constraintEqualToAnchor:self.view.keyboardLayoutGuide.topAnchor],
         [scroll.leadingAnchor constraintEqualToAnchor:self.view.leadingAnchor], [scroll.trailingAnchor constraintEqualToAnchor:self.view.trailingAnchor],
-        [stack.topAnchor constraintEqualToAnchor:scroll.contentLayoutGuide.topAnchor constant:32],
-        [stack.bottomAnchor constraintEqualToAnchor:scroll.contentLayoutGuide.bottomAnchor constant:-32],
+        [stack.topAnchor constraintEqualToAnchor:scroll.contentLayoutGuide.topAnchor constant:28],
+        [stack.bottomAnchor constraintEqualToAnchor:scroll.contentLayoutGuide.bottomAnchor constant:-28],
         [stack.leadingAnchor constraintGreaterThanOrEqualToAnchor:scroll.frameLayoutGuide.leadingAnchor constant:22],
         [stack.trailingAnchor constraintLessThanOrEqualToAnchor:scroll.frameLayoutGuide.trailingAnchor constant:-22],
         [stack.centerXAnchor constraintEqualToAnchor:scroll.frameLayoutGuide.centerXAnchor],
         [stack.widthAnchor constraintGreaterThanOrEqualToConstant:260],
-        [stack.widthAnchor constraintLessThanOrEqualToConstant:520],
+        [stack.widthAnchor constraintLessThanOrEqualToConstant:440],
     ]];
+}
+
+- (void)toggleLicenseVisibility
+{
+    NSString *license = _licenseField.text;
+    _licenseVisible = !_licenseVisible;
+    _licenseField.secureTextEntry = !_licenseVisible;
+    _licenseField.text = license;
+    NSString *symbol = _licenseVisible ? @"eye.slash" : @"eye";
+    [_visibilityButton setImage:[UIImage systemImageNamed:symbol] forState:UIControlStateNormal];
+    _visibilityButton.accessibilityLabel = WQLocalized(_licenseVisible ? @"Hide license" : @"Show license");
 }
 
 - (void)submit
@@ -889,6 +930,17 @@ static void wq_auth_validate(NSString *license, WQAuthCompletion completion)
 
 - (void)completeAuthenticationForLicense:(NSString *)license
 {
+    NSString *cleanLicense = [license stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
+    if (![wq_auth_saved_license() isEqualToString:cleanLicense] ||
+        !wq_auth_session_is_valid(cleanLicense) || !wq_auth_access_token().length) {
+        wq_auth_clear_session();
+        _activeLicense = nil;
+        _rememberSwitch.on = NO;
+        _licenseField.text = @"";
+        _statusLabel.text = @"La sesión de KeyAuth no es válida. Activa una licencia válida.";
+        _statusLabel.textColor = UIColor.systemRedColor;
+        return;
+    }
     _activeLicense = [license copy];
     [self beginSessionMonitoring];
     void (^authenticated)(NSURL *) = self.onAuthenticated;

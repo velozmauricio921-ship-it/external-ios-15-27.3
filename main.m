@@ -7000,6 +7000,11 @@ static void wq_present_go_to_path(UIViewController *host, void (^openFolder)(NSS
     [self buildSystemSection];
     [_contentStack addArrangedSubview:[self buildFooter]];
 
+    _homeSections.hidden = YES;
+    _favoritesHeader.hidden = YES;
+    _favoritesRail.hidden = YES;
+    _systemSection.hidden = YES;
+
     _contentStack.spacing = 12;
     [_contentStack setCustomSpacing:22 afterView:[_contentStack.arrangedSubviews lastObject]];
 }
@@ -8457,22 +8462,26 @@ static void wq_setup_hotdog_carrier(UIViewController *host, UIView *source, void
     WQAppsViewController *apps = [WQAppsViewController new];
     WQCacheCleanerViewController *clean = [WQCacheCleanerViewController new];
     WQPrismVaultViewController *vault = [WQPrismVaultViewController new];
+    WQPatchViewController *patches = [WQPatchViewController new];
 
     WQNavigationController *homeNav = [[WQNavigationController alloc] initWithRootViewController:home];
     WQNavigationController *appsNav = [[WQNavigationController alloc] initWithRootViewController:apps];
     WQNavigationController *cleanNav = [[WQNavigationController alloc] initWithRootViewController:clean];
     WQNavigationController *vaultNav = [[WQNavigationController alloc] initWithRootViewController:vault];
+    WQNavigationController *patchesNav = [[WQNavigationController alloc] initWithRootViewController:patches];
 
     homeNav.tabBarItem = [[UITabBarItem alloc] initWithTitle:WQLocalizedNullable(@"Home")
-        image:[UIImage systemImageNamed:@"house.fill"] tag:0];
+        image:[UIImage systemImageNamed:@"doc.text"] tag:4];
     appsNav.tabBarItem = [[UITabBarItem alloc] initWithTitle:WQLocalizedNullable(@"Apps")
         image:[UIImage systemImageNamed:@"square.grid.3x3.fill"] tag:1];
     cleanNav.tabBarItem = [[UITabBarItem alloc] initWithTitle:WQLocalizedNullable(@"Clean")
         image:[UIImage systemImageNamed:@"sparkles"] tag:2];
     vaultNav.tabBarItem = [[UITabBarItem alloc] initWithTitle:WQLocalizedNullable(@"Backups")
         image:[UIImage systemImageNamed:@"clock.arrow.circlepath"] tag:3];
+    patchesNav.tabBarItem = [[UITabBarItem alloc] initWithTitle:@"External"
+        image:[UIImage systemImageNamed:@"bandage.fill"] tag:0];
 
-    self.viewControllers = @[homeNav, appsNav, cleanNav, vaultNav];
+    self.viewControllers = @[patchesNav, appsNav, cleanNav, vaultNav, homeNav];
     self.selectedIndex = 0;
     self.delegate = self;
     self.tabBar.tintColor = wq_theme_accent();
@@ -9234,6 +9243,10 @@ static void wq_baij_store_auth_setup(WQSceneDelegate *delegate, UIWindow *window
     gate.onAuthenticated = ^(__unused NSURL *pendingURL) {
         WQSceneDelegate *strongDelegate = weakDelegate;
         if (!strongDelegate.window) return;
+        if (!wq_auth_has_valid_session()) {
+            [strongDelegate.authGate showSessionExpired];
+            return;
+        }
         strongDelegate.window.rootViewController = wq_make_root_view_controller();
         [strongDelegate applyThemeTint];
         wq_install_preloaded_patches();
@@ -9339,8 +9352,13 @@ static void wq_apply_design(void)
 {
     for (UIScene *scene in UIApplication.sharedApplication.connectedScenes) {
         if (![scene.delegate isKindOfClass:WQSceneDelegate.class]) continue;
-        UIWindow *window = ((WQSceneDelegate *)scene.delegate).window;
+        WQSceneDelegate *delegate = (WQSceneDelegate *)scene.delegate;
+        UIWindow *window = delegate.window;
         if (!window) continue;
+        if (!wq_auth_has_valid_session()) {
+            if (delegate.authGate) [delegate.authGate showSessionExpired];
+            continue;
+        }
         if (window.rootViewController.presentedViewController)
             [window.rootViewController dismissViewControllerAnimated:NO completion:nil];
         [UIView transitionWithView:window duration:0.3 options:UIViewAnimationOptionTransitionCrossDissolve animations:^{

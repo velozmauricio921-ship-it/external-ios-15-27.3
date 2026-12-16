@@ -73,7 +73,7 @@ Tested by the maintainer on:
 | iPad Air 2 (iPad5,3) | iPadOS 15.8.8 | hotd0g (signed, and TrollStore) |
 
 hotd0g was tested with a free certificate, and with TrollStore Lite using
-WQFiles-trollstore.tipa (WQFiles.ipa has no application-identifier, which
+BAIJ-STORE-trollstore.tipa (WQFiles.ipa has no application-identifier, which
 hotd0g needs at least on iOS 16 and 17). Users have also reported WQ Files
 working on iOS 26.5, 26.7.3, 27.2 and 27.3 beta 1. On iOS 27.3 beta 2 or later,
 and on iOS 15 to 18, hotd0g is used; see [Access routes](#access-routes) for
@@ -760,7 +760,7 @@ https://raw.githubusercontent.com/kolbicz/WQFiles/main/source.json
 ```
 
 Or download `WQFiles.ipa` from [Releases](https://github.com/kolbicz/WQFiles/releases) and sign it yourself.
-With TrollStore or TrollStore Lite, install `WQFiles-trollstore.tipa` instead.
+With TrollStore or TrollStore Lite, install `BAIJ-STORE-trollstore.tipa` instead.
 
 **[Sideload WQ Files properly](docs/sideloading.md)** compares the tools
 (AltStore, SideStore, Impactor, Sideloadly, LiveContainer, certificate

@@ -9,12 +9,34 @@
 #import "WQUI.h"
 #import "WQLaunchServices.h"
 #import "WQAuthGate.h"
+#import <ImageIO/ImageIO.h>
 #import <UniformTypeIdentifiers/UniformTypeIdentifiers.h>
 #import <CommonCrypto/CommonCrypto.h>
 #import <Security/Security.h>
 #include <sys/stat.h>
 
 #pragma mark - Storage and patch metadata
+
+static UIImage *wq_patch_animated_gif(NSURL *url)
+{
+    CGImageSourceRef source = CGImageSourceCreateWithURL((__bridge CFURLRef)url, NULL);
+    if (!source) return nil;
+    size_t count = CGImageSourceGetCount(source);
+    NSMutableArray<UIImage *> *frames = [NSMutableArray arrayWithCapacity:count];
+    NSTimeInterval duration = 0;
+    for (size_t index = 0; index < count; index++) {
+        NSDictionary *properties = CFBridgingRelease(CGImageSourceCopyPropertiesAtIndex(source, index, NULL));
+        NSDictionary *gif = properties[(NSString *)kCGImagePropertyGIFDictionary];
+        NSNumber *delay = gif[(NSString *)kCGImagePropertyGIFUnclampedDelayTime] ?: gif[(NSString *)kCGImagePropertyGIFDelayTime];
+        duration += MAX(0.02, delay.doubleValue);
+        CGImageRef frame = CGImageSourceCreateImageAtIndex(source, index, NULL);
+        if (!frame) continue;
+        [frames addObject:[UIImage imageWithCGImage:frame scale:UIScreen.mainScreen.scale orientation:UIImageOrientationUp]];
+        CGImageRelease(frame);
+    }
+    CFRelease(source);
+    return frames.count > 1 ? [UIImage animatedImageWithImages:frames duration:duration] : nil;
+}
 
 static NSString *wq_patch_root(void)
 {
@@ -96,6 +118,15 @@ static void wq_patch_save_state(NSString *folder, NSDictionary *state)
     [data writeToFile:[folder stringByAppendingPathComponent:@"state.json"] atomically:YES];
 }
 
+static void wq_patch_discard_write_backup(NSString *backupUnit, NSString *patchName)
+{
+    if (!backupUnit.length) return;
+    NSString *error = nil;
+    if (!wq_delete_backup(backupUnit, &error))
+        wq_log(@"patch %@: could not remove temporary write backup %@: %@", patchName, backupUnit.lastPathComponent,
+               error ?: @"unknown error");
+}
+
 static NSString *wq_patch_find_container(NSString *bundleID)
 {
     NSArray<NSString *> *roots = @[
@@ -166,8 +197,10 @@ static NSString *wq_patch_apply(NSDictionary *patch)
 
         NSString *error = nil;
         if (existed) {
-            if (!wq_write_from_file_with_backup(destination, source, NULL, &error))
+            NSString *transactionBackup = nil;
+            if (!wq_write_from_file_with_backup(destination, source, &transactionBackup, &error))
                 return error ?: [NSString stringWithFormat:@"Could not replace %@.", target];
+            wq_patch_discard_write_backup(transactionBackup, patch[@"name"]);
         } else {
             if (!wq_patch_make_parents(container, destination, &error)) return error;
             if (!wq_create_file_from(destination, source, &error))
@@ -203,8 +236,10 @@ static NSString *wq_patch_restore(NSDictionary *patch)
             if (![NSFileManager.defaultManager fileExistsAtPath:saved])
                 return [NSString stringWithFormat:@"The saved original for %@ is missing.", target];
             if (present) {
-                if (!wq_write_from_file_with_backup(destination, saved, NULL, &error))
+                NSString *transactionBackup = nil;
+                if (!wq_write_from_file_with_backup(destination, saved, &transactionBackup, &error))
                     return error ?: [NSString stringWithFormat:@"Could not restore %@.", target];
+                wq_patch_discard_write_backup(transactionBackup, patch[@"name"]);
             } else {
                 if (!wq_patch_make_parents(container, destination, &error)) return error;
                 if (!wq_create_file_from(destination, saved, &error))
@@ -219,6 +254,89 @@ static NSString *wq_patch_restore(NSDictionary *patch)
     [NSFileManager.defaultManager removeItemAtPath:[folder stringByAppendingPathComponent:@"state.json"] error:nil];
     [NSFileManager.defaultManager removeItemAtPath:originals error:nil];
     return nil;
+}
+
+static NSSet<NSString *> *wq_patch_reconcile_server_packages(NSArray<NSDictionary *> *serverPackages, NSSet<NSString *> *availableIDs)
+{
+    NSUserDefaults *defaults = NSUserDefaults.standardUserDefaults;
+    NSSet<NSString *> *tracked = [NSSet setWithArray:[defaults stringArrayForKey:@"WQServerImportedPackages"] ?: @[]];
+    NSMutableSet<NSString *> *remaining = [NSMutableSet new];
+    for (NSString *packageID in tracked) if ([availableIDs containsObject:packageID]) [remaining addObject:packageID];
+
+    NSFileManager *fm = NSFileManager.defaultManager;
+    NSString *root = [NSSearchPathForDirectoriesInDomains(NSLibraryDirectory, NSUserDomainMask, YES).firstObject
+                      stringByAppendingPathComponent:@"Application Support/Patches"];
+    NSArray<NSString *> *names = [fm contentsOfDirectoryAtPath:root error:nil] ?: @[];
+
+    // Older builds tracked remote IDs but did not store them in patch.json.
+    // Associate only a unique name match before applying remote deletions.
+    for (NSDictionary *item in serverPackages) {
+        NSString *packageID = [item[@"id"] isKindOfClass:NSString.class] ? item[@"id"] : nil;
+        if (!packageID.length || ![tracked containsObject:packageID]) continue;
+        NSString *packageName = [item[@"name"] isKindOfClass:NSString.class] ? item[@"name"] : nil;
+        if (!packageName.length && [item[@"originalName"] isKindOfClass:NSString.class]) packageName = item[@"originalName"];
+        if (!packageName.length) continue;
+
+        NSMutableArray<NSDictionary *> *candidates = [NSMutableArray new];
+        for (NSString *name in names) {
+            if ([name hasPrefix:@"."]) continue;
+            NSString *folder = [root stringByAppendingPathComponent:name];
+            NSDictionary *attributes = [fm attributesOfItemAtPath:folder error:nil];
+            if (![attributes[NSFileType] isEqualToString:NSFileTypeDirectory]) continue;
+            NSString *metadataPath = [folder stringByAppendingPathComponent:@"patch.json"];
+            NSData *metadataData = [NSData dataWithContentsOfFile:metadataPath];
+            NSDictionary *metadata = metadataData ? [NSJSONSerialization JSONObjectWithData:metadataData options:0 error:nil] : nil;
+            if (![metadata isKindOfClass:NSDictionary.class] || [metadata[@"serverPackageID"] isKindOfClass:NSString.class]) continue;
+            NSString *nameInPatch = [metadata[@"name"] isKindOfClass:NSString.class] ? metadata[@"name"] : @"";
+            if ([nameInPatch isEqualToString:packageName] || [nameInPatch hasPrefix:[packageName stringByAppendingString:@" "]])
+                [candidates addObject:@{@"path": folder, @"metadata": metadata}];
+        }
+        if (candidates.count != 1) continue;
+        NSDictionary *candidate = candidates.firstObject;
+        NSMutableDictionary *metadata = [candidate[@"metadata"] mutableCopy];
+        metadata[@"serverPackageID"] = packageID;
+        NSData *updated = [NSJSONSerialization dataWithJSONObject:metadata options:NSJSONWritingPrettyPrinted | NSJSONWritingWithoutEscapingSlashes error:nil];
+        if (updated) [updated writeToFile:[[candidate[@"path"] stringByAppendingPathComponent:@"patch.json"] stringByStandardizingPath] atomically:YES];
+    }
+
+    for (NSString *name in names) {
+        if ([name hasPrefix:@"."]) continue;
+        NSString *folder = [root stringByAppendingPathComponent:name];
+        BOOL isDirectory = NO;
+        if (![fm fileExistsAtPath:folder isDirectory:&isDirectory] || !isDirectory) continue;
+
+        NSData *metadataData = [NSData dataWithContentsOfFile:[folder stringByAppendingPathComponent:@"patch.json"]];
+        id metadataObject = metadataData ? [NSJSONSerialization JSONObjectWithData:metadataData options:0 error:nil] : nil;
+        NSDictionary *metadata = [metadataObject isKindOfClass:NSDictionary.class] ? metadataObject : nil;
+        NSString *packageID = [metadata[@"serverPackageID"] isKindOfClass:NSString.class] ? metadata[@"serverPackageID"] : nil;
+        if (!packageID.length || [availableIDs containsObject:packageID]) continue;
+
+        NSString *readError = nil;
+        NSDictionary *patch = wq_patch_read(folder, &readError);
+        if (!patch) {
+            [remaining addObject:packageID];
+            wq_log(@"server patch %@ was removed remotely but its local metadata is invalid: %@", packageID, readError ?: @"unknown error");
+            continue;
+        }
+        NSDictionary *state = wq_patch_state(folder);
+        NSDictionary *entries = [state[@"entries"] isKindOfClass:NSDictionary.class] ? state[@"entries"] : nil;
+        if ([state[@"applied"] boolValue] || entries.count) {
+            NSString *restoreError = wq_patch_restore(patch);
+            if (restoreError.length) {
+                [remaining addObject:packageID];
+                wq_log(@"server patch %@ was removed remotely but could not be restored: %@", packageID, restoreError);
+                continue;
+            }
+        }
+        NSError *removeError = nil;
+        if (![fm removeItemAtPath:folder error:&removeError]) {
+            [remaining addObject:packageID];
+            wq_log(@"server patch %@ was restored but its local files could not be removed: %@", packageID, removeError.localizedDescription ?: @"unknown error");
+        }
+    }
+
+    [defaults setObject:remaining.allObjects forKey:@"WQServerImportedPackages"];
+    return [remaining copy];
 }
 
 #pragma mark - 3105 AES-GCM reader
@@ -562,12 +680,25 @@ typedef NS_ENUM(NSInteger, WQPatchPickerMode) { WQPatchPickerDM, WQPatchPicker31
     WQPatchPickerMode _pickerMode;
     BOOL _serverSyncInFlight;
     NSTimer *_serverSyncTimer;
+    UIMenu *_addMenu;
 }
 
 - (void)viewDidLoad
 {
     [super viewDidLoad];
-    self.title = @"Patches";
+    self.title = nil;
+    self.navigationItem.largeTitleDisplayMode = UINavigationItemLargeTitleDisplayModeNever;
+    self.tableView.backgroundColor = [UIColor colorWithRed:0.018 green:0.035 blue:0.055 alpha:1.0];
+    self.tableView.separatorStyle = UITableViewCellSeparatorStyleNone;
+    self.tableView.rowHeight = 158;
+    self.tableView.estimatedRowHeight = 158;
+    self.tableView.contentInset = UIEdgeInsetsMake(0, 0, 20, 0);
+    self.tableView.contentInsetAdjustmentBehavior = UIScrollViewContentInsetAdjustmentNever;
+    UINavigationBarAppearance *transparentAppearance = [UINavigationBarAppearance new];
+    [transparentAppearance configureWithTransparentBackground];
+    self.navigationItem.standardAppearance = transparentAppearance;
+    self.navigationItem.scrollEdgeAppearance = transparentAppearance;
+    self.navigationItem.compactAppearance = transparentAppearance;
     __weak typeof(self) weakSelf = self;
     UIAction *dm = [UIAction actionWithTitle:@"Import DM" image:[UIImage systemImageNamed:@"arrow.down.doc.fill"] identifier:nil handler:^(UIAction *__unused a) { [weakSelf importDM]; }];
     UIAction *p3105 = [UIAction actionWithTitle:@"Import 3105" image:[UIImage systemImageNamed:@"square.and.arrow.down.on.square"] identifier:nil handler:^(UIAction *__unused a) { [weakSelf import3105]; }];
@@ -577,7 +708,230 @@ typedef NS_ENUM(NSInteger, WQPatchPickerMode) { WQPatchPickerDM, WQPatchPicker31
         nav.modalPresentationStyle = UIModalPresentationFormSheet;
         [weakSelf presentViewController:nav animated:YES completion:nil];
     }];
-    self.navigationItem.rightBarButtonItem = [[UIBarButtonItem alloc] initWithImage:[UIImage systemImageNamed:@"plus"] menu:[UIMenu menuWithChildren:@[dm, p3105, create]]];
+    _addMenu = [UIMenu menuWithChildren:@[dm, p3105, create]];
+    self.tableView.tableHeaderView = [self patchesHeaderView];
+}
+
+- (UIView *)patchesHeaderView
+{
+    UIView *header = [[UIView alloc] initWithFrame:CGRectMake(0, 0, CGRectGetWidth(self.tableView.bounds), 430)];
+    UIStackView *content = [[UIStackView alloc] initWithFrame:CGRectZero];
+    content.translatesAutoresizingMaskIntoConstraints = NO;
+    content.axis = UILayoutConstraintAxisVertical;
+    content.spacing = 14;
+    [header addSubview:content];
+
+    UIImageView *gifBanner = [[UIImageView alloc] initWithImage:[UIImage imageNamed:@"AppIcon1024"]];
+    gifBanner.translatesAutoresizingMaskIntoConstraints = NO;
+    gifBanner.contentMode = UIViewContentModeScaleAspectFill;
+    gifBanner.backgroundColor = [UIColor colorWithRed:0.05 green:0.15 blue:0.19 alpha:1.0];
+    UIView *bannerFrame = [UIView new];
+    bannerFrame.translatesAutoresizingMaskIntoConstraints = NO;
+    bannerFrame.clipsToBounds = YES;
+    [bannerFrame addSubview:gifBanner];
+    [header addSubview:bannerFrame];
+    [NSLayoutConstraint activateConstraints:@[
+        [bannerFrame.heightAnchor constraintEqualToConstant:140],
+        [bannerFrame.topAnchor constraintEqualToAnchor:header.topAnchor constant:8],
+        [bannerFrame.leadingAnchor constraintEqualToAnchor:header.leadingAnchor],
+        [bannerFrame.trailingAnchor constraintEqualToAnchor:header.trailingAnchor],
+        [gifBanner.leadingAnchor constraintEqualToAnchor:bannerFrame.leadingAnchor],
+        [gifBanner.trailingAnchor constraintEqualToAnchor:bannerFrame.trailingAnchor],
+        [gifBanner.topAnchor constraintEqualToAnchor:bannerFrame.topAnchor],
+        [gifBanner.bottomAnchor constraintEqualToAnchor:bannerFrame.bottomAnchor],
+    ]];
+    if (!UIAccessibilityIsReduceMotionEnabled()) {
+        NSURL *gifURL = [NSBundle.mainBundle URLForResource:@"PatchesBanner" withExtension:@"gif"];
+        if (gifURL) {
+            __weak UIImageView *weakBanner = gifBanner;
+            dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
+                UIImage *animation = wq_patch_animated_gif(gifURL);
+                dispatch_async(dispatch_get_main_queue(), ^{
+                    if (animation) weakBanner.image = animation;
+                });
+            });
+        }
+    }
+
+    UILabel *brand = [UILabel new];
+    brand.text = WQLocalized(@"BAIJ STORE");
+    brand.textColor = UIColor.whiteColor;
+    brand.font = [UIFont systemFontOfSize:20 weight:UIFontWeightHeavy];
+    brand.adjustsFontForContentSizeCategory = YES;
+    brand.numberOfLines = 1;
+    UILabel *subtitle = [UILabel new];
+    subtitle.text = WQLocalized(@"PATCH CONTROL CENTER");
+    subtitle.textColor = [UIColor colorWithRed:0.12 green:0.78 blue:0.88 alpha:1.0];
+    subtitle.font = [UIFont systemFontOfSize:9 weight:UIFontWeightBold];
+    subtitle.adjustsFontForContentSizeCategory = YES;
+    subtitle.numberOfLines = 1;
+    UIButtonConfiguration *addConfiguration = [UIButtonConfiguration plainButtonConfiguration];
+    addConfiguration.image = [UIImage systemImageNamed:@"plus"];
+    addConfiguration.buttonSize = UIButtonConfigurationSizeMedium;
+    addConfiguration.contentInsets = NSDirectionalEdgeInsetsZero;
+    addConfiguration.baseForegroundColor = [UIColor colorWithRed:0.10 green:0.79 blue:0.92 alpha:1.0];
+    UIButton *addButton = [UIButton buttonWithConfiguration:addConfiguration primaryAction:nil];
+    addButton.menu = _addMenu;
+    addButton.showsMenuAsPrimaryAction = YES;
+    addButton.accessibilityLabel = WQLocalizedNullable(@"Add Patch");
+    [NSLayoutConstraint activateConstraints:@[
+        [addButton.widthAnchor constraintEqualToConstant:44], [addButton.heightAnchor constraintEqualToConstant:44],
+    ]];
+    UIView *titleSpacer = [UIView new];
+    UIStackView *brandTitleRow = [[UIStackView alloc] initWithArrangedSubviews:@[brand, titleSpacer, addButton]];
+    brandTitleRow.axis = UILayoutConstraintAxisHorizontal;
+    brandTitleRow.alignment = UIStackViewAlignmentCenter;
+    brandTitleRow.spacing = 8;
+    UIStackView *brandText = [[UIStackView alloc] initWithArrangedSubviews:@[brandTitleRow, subtitle]];
+    brandText.axis = UILayoutConstraintAxisVertical;
+    brandText.alignment = UIStackViewAlignmentFill;
+    brandText.spacing = 3;
+
+    UIImageView *brandIcon = [[UIImageView alloc] initWithImage:[UIImage imageNamed:@"AppIcon1024"]];
+    brandIcon.translatesAutoresizingMaskIntoConstraints = NO;
+    brandIcon.contentMode = UIViewContentModeScaleAspectFill;
+    brandIcon.layer.cornerRadius = 25;
+    brandIcon.layer.borderWidth = 2;
+    brandIcon.layer.borderColor = [UIColor colorWithRed:0.08 green:0.78 blue:0.88 alpha:0.90].CGColor;
+    brandIcon.clipsToBounds = YES;
+    [NSLayoutConstraint activateConstraints:@[
+        [brandIcon.widthAnchor constraintEqualToConstant:50], [brandIcon.heightAnchor constraintEqualToConstant:50],
+    ]];
+    UIStackView *brandContent = [[UIStackView alloc] initWithArrangedSubviews:@[brandIcon, brandText]];
+    brandContent.translatesAutoresizingMaskIntoConstraints = NO;
+    brandContent.axis = UILayoutConstraintAxisHorizontal;
+    brandContent.alignment = UIStackViewAlignmentCenter;
+    brandContent.spacing = 11;
+
+    UIView *brandRow = [UIView new];
+    [brandRow addSubview:brandContent];
+    [NSLayoutConstraint activateConstraints:@[
+        [brandContent.leadingAnchor constraintEqualToAnchor:brandRow.leadingAnchor constant:2],
+        [brandContent.trailingAnchor constraintEqualToAnchor:brandRow.trailingAnchor constant:-2],
+        [brandContent.topAnchor constraintEqualToAnchor:brandRow.topAnchor constant:4],
+        [brandContent.bottomAnchor constraintEqualToAnchor:brandRow.bottomAnchor constant:-4],
+    ]];
+    [content addArrangedSubview:brandRow];
+
+    UIView *statusCard = [UIView new];
+    statusCard.translatesAutoresizingMaskIntoConstraints = NO;
+    statusCard.backgroundColor = [UIColor colorWithRed:0.025 green:0.065 blue:0.085 alpha:1.0];
+    statusCard.layer.cornerRadius = 19;
+    statusCard.layer.cornerCurve = kCACornerCurveContinuous;
+    statusCard.layer.borderWidth = 1;
+    statusCard.layer.borderColor = [UIColor colorWithRed:0.10 green:0.57 blue:0.65 alpha:0.55].CGColor;
+
+    UILabel *statusTitle = [UILabel new];
+    statusTitle.text = WQLocalized(@"Device Status").uppercaseString;
+    statusTitle.textColor = [UIColor colorWithRed:0.10 green:0.78 blue:0.89 alpha:1.0];
+    statusTitle.font = [UIFont systemFontOfSize:10 weight:UIFontWeightBold];
+    statusTitle.adjustsFontForContentSizeCategory = YES;
+
+    NSString *deviceLine = wq_device_line();
+    NSRange osMarker = [deviceLine rangeOfString:@" · iOS "];
+    NSString *deviceName = osMarker.location == NSNotFound ? deviceLine : [deviceLine substringToIndex:osMarker.location];
+    NSString *keyTimeRemaining = WQLocalized(@"Unknown");
+    NSDate *keyExpiryDate = wq_auth_license_expiry_date();
+    if (keyExpiryDate) {
+        NSDateComponentsFormatter *timeFormatter = [NSDateComponentsFormatter new];
+        timeFormatter.unitsStyle = NSDateComponentsFormatterUnitsStyleAbbreviated;
+        timeFormatter.allowedUnits = NSCalendarUnitDay | NSCalendarUnitHour | NSCalendarUnitMinute;
+        timeFormatter.maximumUnitCount = 2;
+        timeFormatter.zeroFormattingBehavior = NSDateComponentsFormatterZeroFormattingBehaviorDropAll;
+        NSString *formatted = [timeFormatter stringFromTimeInterval:keyExpiryDate.timeIntervalSinceNow];
+        if (formatted.length) keyTimeRemaining = formatted;
+    }
+    NSArray<NSArray<NSString *> *> *rows = @[
+        @[@"apple.logo", @"iOS", UIDevice.currentDevice.systemVersion, @"0.15,0.78,0.89"],
+        @[@"iphone", @"Device", deviceName, @"0.10,0.72,0.85"],
+        @[@"checkmark.seal.fill", @"Supported", WQLocalized(@"Supported").uppercaseString, @"0.16,0.82,0.47"],
+        @[@"hourglass", @"Key", keyTimeRemaining, @"0.10,0.78,0.89"],
+    ];
+    UIStackView *statusRows = [[UIStackView alloc] initWithFrame:CGRectZero];
+    statusRows.axis = UILayoutConstraintAxisVertical;
+    statusRows.spacing = 8;
+    for (NSArray<NSString *> *row in rows) {
+        NSArray<NSString *> *components = [row[3] componentsSeparatedByString:@","];
+        UIColor *tint = [UIColor colorWithRed:components[0].doubleValue green:components[1].doubleValue blue:components[2].doubleValue alpha:1.0];
+        UIImageView *symbol = [[UIImageView alloc] initWithImage:[UIImage systemImageNamed:row[0]]];
+        symbol.translatesAutoresizingMaskIntoConstraints = NO;
+        symbol.contentMode = UIViewContentModeScaleAspectFit;
+        symbol.tintColor = tint;
+        [NSLayoutConstraint activateConstraints:@[[symbol.widthAnchor constraintEqualToConstant:17], [symbol.heightAnchor constraintEqualToConstant:17]]];
+        UILabel *key = [UILabel new];
+        key.text = WQLocalized(row[1]);
+        key.textColor = [UIColor colorWithWhite:1 alpha:0.58];
+        key.font = [UIFont systemFontOfSize:12 weight:UIFontWeightMedium];
+        UILabel *value = [UILabel new];
+        value.text = row[2];
+        value.textColor = UIColor.whiteColor;
+        value.font = [UIFont systemFontOfSize:12 weight:UIFontWeightBold];
+        value.textAlignment = NSTextAlignmentRight;
+        value.lineBreakMode = NSLineBreakByTruncatingMiddle;
+        value.adjustsFontSizeToFitWidth = YES;
+        value.minimumScaleFactor = 0.78;
+        UIStackView *statusRow = [[UIStackView alloc] initWithArrangedSubviews:@[symbol, key, value]];
+        statusRow.axis = UILayoutConstraintAxisHorizontal;
+        statusRow.alignment = UIStackViewAlignmentCenter;
+        statusRow.spacing = 9;
+        [statusRow setCustomSpacing:4 afterView:key];
+        [statusRows addArrangedSubview:statusRow];
+    }
+    UIStackView *statusContent = [[UIStackView alloc] initWithArrangedSubviews:@[statusTitle, statusRows]];
+    statusContent.translatesAutoresizingMaskIntoConstraints = NO;
+    statusContent.axis = UILayoutConstraintAxisVertical;
+    statusContent.spacing = 12;
+    [statusCard addSubview:statusContent];
+    [NSLayoutConstraint activateConstraints:@[
+        [statusContent.topAnchor constraintEqualToAnchor:statusCard.topAnchor constant:15],
+        [statusContent.bottomAnchor constraintEqualToAnchor:statusCard.bottomAnchor constant:-15],
+        [statusContent.leadingAnchor constraintEqualToAnchor:statusCard.leadingAnchor constant:15],
+        [statusContent.trailingAnchor constraintEqualToAnchor:statusCard.trailingAnchor constant:-15],
+    ]];
+    [content addArrangedSubview:statusCard];
+
+    UILabel *options = [UILabel new];
+    options.text = WQLocalized(@"Patch Options").uppercaseString;
+    options.textColor = [UIColor colorWithRed:0.10 green:0.78 blue:0.89 alpha:1.0];
+    options.font = [UIFont systemFontOfSize:12 weight:UIFontWeightHeavy];
+    UILabel *hint = [UILabel new];
+    hint.text = WQLocalized(@"Select to enable").uppercaseString;
+    hint.textColor = [UIColor colorWithWhite:1 alpha:0.48];
+    hint.font = [UIFont systemFontOfSize:9 weight:UIFontWeightSemibold];
+    UIStackView *optionsRow = [[UIStackView alloc] initWithArrangedSubviews:@[options, hint]];
+    optionsRow.axis = UILayoutConstraintAxisHorizontal;
+    optionsRow.alignment = UIStackViewAlignmentCenter;
+    optionsRow.distribution = UIStackViewDistributionEqualSpacing;
+    [content addArrangedSubview:optionsRow];
+
+    content.layoutMargins = UIEdgeInsetsMake(0, 14, 8, 14);
+    content.layoutMarginsRelativeArrangement = YES;
+    [NSLayoutConstraint activateConstraints:@[
+        [content.topAnchor constraintEqualToAnchor:bannerFrame.bottomAnchor constant:12],
+        [content.leadingAnchor constraintEqualToAnchor:header.leadingAnchor],
+        [content.trailingAnchor constraintEqualToAnchor:header.trailingAnchor],
+        [content.bottomAnchor constraintEqualToAnchor:header.bottomAnchor],
+    ]];
+    return header;
+}
+
+- (void)viewDidLayoutSubviews
+{
+    [super viewDidLayoutSubviews];
+    CGFloat statusBarHeight = MAX(0.0, self.view.safeAreaInsets.top - CGRectGetHeight(self.navigationController.navigationBar.bounds));
+    CGFloat bannerTopInset = statusBarHeight + 8.0;
+    if (fabs(self.tableView.contentInset.top - bannerTopInset) > 0.5) {
+        UIEdgeInsets insets = self.tableView.contentInset;
+        insets.top = bannerTopInset;
+        self.tableView.contentInset = insets;
+        if (self.tableView.contentOffset.y > -bannerTopInset)
+            self.tableView.contentOffset = CGPointMake(self.tableView.contentOffset.x, -bannerTopInset);
+    }
+    UIView *header = self.tableView.tableHeaderView;
+    CGFloat width = CGRectGetWidth(self.tableView.bounds);
+    if (!header || width <= 0 || fabs(CGRectGetWidth(header.frame) - width) < 0.5) return;
+    header.frame = CGRectMake(0, 0, width, CGRectGetHeight(header.frame));
+    self.tableView.tableHeaderView = header;
 }
 
 - (void)viewWillAppear:(BOOL)animated
@@ -700,24 +1054,118 @@ typedef NS_ENUM(NSInteger, WQPatchPickerMode) { WQPatchPickerDM, WQPatchPicker31
 }
 
 - (NSInteger)numberOfSectionsInTableView:(UITableView *)tableView { return 1; }
-- (NSInteger)tableView:(UITableView *)tableView numberOfRowsInSection:(NSInteger)section { return (NSInteger)_patches.count; }
+- (NSInteger)tableView:(UITableView *)tableView numberOfRowsInSection:(NSInteger)section { return (NSInteger)((_patches.count + 1) / 2); }
+
+- (CGFloat)tableView:(UITableView *)tableView heightForRowAtIndexPath:(NSIndexPath *)indexPath { return 158; }
+
+- (UIView *)patchCardAtIndex:(NSUInteger)patchIndex
+{
+    NSDictionary *patch = _patches[patchIndex];
+    UIView *card = [UIView new];
+    card.translatesAutoresizingMaskIntoConstraints = NO;
+    card.backgroundColor = [UIColor colorWithRed:0.025 green:0.065 blue:0.085 alpha:1.0];
+    card.layer.cornerRadius = 17;
+    card.layer.cornerCurve = kCACornerCurveContinuous;
+    card.layer.borderWidth = 1;
+    card.layer.borderColor = [UIColor colorWithRed:0.11 green:0.54 blue:0.64 alpha:0.64].CGColor;
+    card.clipsToBounds = YES;
+
+    UIImageView *bolt = [[UIImageView alloc] initWithImage:[UIImage systemImageNamed:@"bolt.fill"]];
+    bolt.translatesAutoresizingMaskIntoConstraints = NO;
+    bolt.contentMode = UIViewContentModeScaleAspectFit;
+    bolt.tintColor = [UIColor colorWithRed:0.10 green:0.79 blue:0.92 alpha:1.0];
+    [NSLayoutConstraint activateConstraints:@[
+        [bolt.widthAnchor constraintEqualToConstant:17], [bolt.heightAnchor constraintEqualToConstant:20],
+    ]];
+
+    UILabel *state = [UILabel new];
+    BOOL hasError = patch[@"error"] != nil;
+    BOOL applied = [patch[@"applied"] boolValue];
+    state.text = WQLocalized(hasError ? @"Invalid Patch" : applied ? @"Applied" : @"Off").uppercaseString;
+    state.textColor = hasError ? UIColor.systemRedColor : applied ? [UIColor colorWithRed:0.20 green:0.83 blue:0.50 alpha:1.0] : [UIColor colorWithWhite:1 alpha:0.48];
+    state.font = [UIFont systemFontOfSize:9 weight:UIFontWeightBold];
+    state.adjustsFontSizeToFitWidth = YES;
+    state.minimumScaleFactor = 0.75;
+    state.textAlignment = NSTextAlignmentRight;
+
+    UIView *spacer = [UIView new];
+    NSMutableArray<UIView *> *topItems = [NSMutableArray arrayWithObjects:bolt, spacer, state, nil];
+    if (!hasError) {
+        UISwitch *toggle = [UISwitch new];
+        toggle.transform = CGAffineTransformMakeScale(0.78, 0.78);
+        toggle.tag = (NSInteger)patchIndex;
+        toggle.on = applied;
+        toggle.onTintColor = [UIColor colorWithRed:0.02 green:0.68 blue:0.80 alpha:1.0];
+        [toggle addTarget:self action:@selector(switchChanged:) forControlEvents:UIControlEventValueChanged];
+        [topItems addObject:toggle];
+    }
+    UIStackView *top = [[UIStackView alloc] initWithArrangedSubviews:topItems];
+    top.axis = UILayoutConstraintAxisHorizontal;
+    top.alignment = UIStackViewAlignmentCenter;
+    top.spacing = 7;
+
+    UILabel *name = [UILabel new];
+    name.text = WQVerbatim(patch[@"name"] ?: @"");
+    name.textColor = UIColor.whiteColor;
+    name.font = [UIFont systemFontOfSize:15 weight:UIFontWeightBold];
+    name.adjustsFontForContentSizeCategory = YES;
+    name.numberOfLines = 2;
+    name.lineBreakMode = NSLineBreakByTruncatingTail;
+
+    UILabel *bundle = [UILabel new];
+    bundle.text = [WQVerbatim(patch[@"bundleID"] ?: patch[@"error"] ?: @"") uppercaseString];
+    bundle.textColor = hasError ? UIColor.systemRedColor : [UIColor colorWithRed:0.12 green:0.77 blue:0.88 alpha:1.0];
+    bundle.font = [UIFont systemFontOfSize:9 weight:UIFontWeightBold];
+    bundle.adjustsFontSizeToFitWidth = YES;
+    bundle.minimumScaleFactor = 0.72;
+    bundle.lineBreakMode = NSLineBreakByTruncatingMiddle;
+    bundle.numberOfLines = 1;
+
+    UILabel *files = [UILabel new];
+    files.text = hasError ? WQLocalized(@"Invalid Patch")
+        : WQLocalizedFormat(@"%lu files", (unsigned long)[patch[@"files"] count]);
+    files.textColor = [UIColor colorWithWhite:1 alpha:0.55];
+    files.font = [UIFont systemFontOfSize:9 weight:UIFontWeightSemibold];
+    files.numberOfLines = 1;
+
+    UIStackView *content = [[UIStackView alloc] initWithArrangedSubviews:@[top, name, bundle, files]];
+    content.translatesAutoresizingMaskIntoConstraints = NO;
+    content.axis = UILayoutConstraintAxisVertical;
+    content.alignment = UIStackViewAlignmentFill;
+    content.spacing = 8;
+    [card addSubview:content];
+    [NSLayoutConstraint activateConstraints:@[
+        [content.leadingAnchor constraintEqualToAnchor:card.leadingAnchor constant:12],
+        [content.trailingAnchor constraintEqualToAnchor:card.trailingAnchor constant:-12],
+        [content.topAnchor constraintEqualToAnchor:card.topAnchor constant:12],
+        [content.bottomAnchor constraintLessThanOrEqualToAnchor:card.bottomAnchor constant:-10],
+    ]];
+    return card;
+}
 
 - (UITableViewCell *)tableView:(UITableView *)tableView cellForRowAtIndexPath:(NSIndexPath *)indexPath
 {
-    NSDictionary *patch = _patches[(NSUInteger)indexPath.row];
-    UITableViewCell *cell = [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleSubtitle reuseIdentifier:nil];
-    cell.textLabel.text = patch[@"name"];
-    if (patch[@"error"]) {
-        cell.detailTextLabel.text = patch[@"error"];
-        cell.detailTextLabel.textColor = UIColor.systemRedColor;
-    } else {
-        cell.detailTextLabel.text = [NSString stringWithFormat:@"%lu files · %@", (unsigned long)[patch[@"files"] count], patch[@"bundleID"]];
-        UISwitch *toggle = [UISwitch new];
-        toggle.tag = indexPath.row;
-        toggle.on = [patch[@"applied"] boolValue];
-        [toggle addTarget:self action:@selector(switchChanged:) forControlEvents:UIControlEventValueChanged];
-        cell.accessoryView = toggle;
-    }
+    UITableViewCell *cell = [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleDefault reuseIdentifier:nil];
+    cell.backgroundColor = UIColor.clearColor;
+    cell.contentView.backgroundColor = UIColor.clearColor;
+    cell.selectionStyle = UITableViewCellSelectionStyleNone;
+    UIStackView *cards = [[UIStackView alloc] initWithFrame:CGRectZero];
+    cards.translatesAutoresizingMaskIntoConstraints = NO;
+    cards.axis = UILayoutConstraintAxisHorizontal;
+    cards.alignment = UIStackViewAlignmentFill;
+    cards.distribution = UIStackViewDistributionFillEqually;
+    cards.spacing = 10;
+    NSUInteger first = (NSUInteger)indexPath.row * 2;
+    [cards addArrangedSubview:[self patchCardAtIndex:first]];
+    if (first + 1 < _patches.count) [cards addArrangedSubview:[self patchCardAtIndex:first + 1]];
+    else [cards addArrangedSubview:[UIView new]];
+    [cell.contentView addSubview:cards];
+    [NSLayoutConstraint activateConstraints:@[
+        [cards.leadingAnchor constraintEqualToAnchor:cell.contentView.leadingAnchor constant:14],
+        [cards.trailingAnchor constraintEqualToAnchor:cell.contentView.trailingAnchor constant:-14],
+        [cards.topAnchor constraintEqualToAnchor:cell.contentView.topAnchor constant:7],
+        [cards.bottomAnchor constraintEqualToAnchor:cell.contentView.bottomAnchor constant:-7],
+    ]];
     return cell;
 }
 
@@ -768,20 +1216,41 @@ typedef NS_ENUM(NSInteger, WQPatchPickerMode) { WQPatchPickerDM, WQPatchPicker31
             return;
         }
 
-        NSSet *imported = [NSSet setWithArray:[NSUserDefaults.standardUserDefaults stringArrayForKey:@"WQServerImportedPackages"] ?: @[]];
-        NSMutableArray<NSDictionary *> *pending = [NSMutableArray new];
+        NSMutableSet<NSString *> *availableIDs = [NSMutableSet new];
+        NSMutableArray<NSDictionary *> *validPackages = [NSMutableArray new];
+        BOOL catalogIsValid = YES;
         NSCharacterSet *hex = [NSCharacterSet characterSetWithCharactersInString:@"0123456789abcdefABCDEF"];
         for (id item in packages) {
-            if (![item isKindOfClass:NSDictionary.class]) continue;
+            if (![item isKindOfClass:NSDictionary.class]) { catalogIsValid = NO; continue; }
             NSString *packageID = [item[@"id"] isKindOfClass:NSString.class] ? item[@"id"] : nil;
             NSString *extension = [item[@"extension"] isKindOfClass:NSString.class] ? item[@"extension"] : nil;
             NSString *digest = [item[@"sha256"] isKindOfClass:NSString.class] ? item[@"sha256"] : nil;
             NSUUID *uuid = packageID.length ? [[NSUUID alloc] initWithUUIDString:packageID] : nil;
-            if (!uuid || !([extension isEqualToString:@".dm"] || [extension isEqualToString:@".3105"])) continue;
-            if (digest.length != 64 || [digest rangeOfCharacterFromSet:hex.invertedSet].location != NSNotFound) continue;
-            if (![imported containsObject:packageID]) [pending addObject:item];
+            if (!uuid || !([extension isEqualToString:@".dm"] || [extension isEqualToString:@".3105"]) ||
+                digest.length != 64 || [digest rangeOfCharacterFromSet:hex.invertedSet].location != NSNotFound) {
+                catalogIsValid = NO;
+                continue;
+            }
+            [availableIDs addObject:packageID];
+            [validPackages addObject:item];
         }
-        dispatch_async(dispatch_get_main_queue(), ^{ [weakSelf syncServerPackages:pending index:0]; });
+        NSSet<NSString *> *serverIDs = [availableIDs copy];
+        NSArray<NSDictionary *> *serverPackages = [validPackages copy];
+        dispatch_async(wq_io(), ^{
+            NSSet<NSString *> *imported = catalogIsValid
+                ? wq_patch_reconcile_server_packages(serverPackages, serverIDs)
+                : [NSSet setWithArray:[NSUserDefaults.standardUserDefaults stringArrayForKey:@"WQServerImportedPackages"] ?: @[]];
+            dispatch_async(dispatch_get_main_queue(), ^{
+                WQPatchViewController *strongSelf = weakSelf;
+                if (!strongSelf) return;
+                NSMutableArray<NSDictionary *> *pending = [NSMutableArray new];
+                for (NSDictionary *item in serverPackages) {
+                    NSString *packageID = [item[@"id"] isKindOfClass:NSString.class] ? item[@"id"] : nil;
+                    if (packageID && ![imported containsObject:packageID]) [pending addObject:item];
+                }
+                [strongSelf syncServerPackages:pending index:0];
+            });
+        });
     }] resume];
 }
 
