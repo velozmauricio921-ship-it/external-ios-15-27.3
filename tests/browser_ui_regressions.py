@@ -9,6 +9,8 @@ ui = (ROOT / "WQUI.m").read_text(encoding="utf-8")
 header = (ROOT / "WQSharing.h").read_text(encoding="utf-8")
 web = (ROOT / "WQWebServer.m").read_text(encoding="utf-8")
 patches = (ROOT / "WQPatch.m").read_text(encoding="utf-8")
+auth_gate = (ROOT / "WQAuthGate.m").read_text(encoding="utf-8")
+build_script = (ROOT / "build.sh").read_text(encoding="utf-8")
 
 
 def require(text: str, needle: str, label: str) -> None:
@@ -30,16 +32,92 @@ require(main, "void wq_set_favorite(NSString *path, NSString *_Nullable title, B
 require(main, "wq_baij_store_auth_setup(self, window);", "KeyAuth gate is installed for each scene")
 require(main, "window.rootViewController = gate;", "login gate precedes the app UI")
 require(main, "strongDelegate.window.rootViewController = wq_make_root_view_controller();", "successful login opens the app")
+auth_callback = main.split("gate.onAuthenticated = ^", 1)[1].split("gate.onAuthenticationExpired", 1)[0]
+if auth_callback.index("if (!wq_auth_has_valid_session())") > auth_callback.index("strongDelegate.window.rootViewController = wq_make_root_view_controller();"):
+    raise AssertionError("the scene must recheck the KeyAuth session before opening the app")
+forbid(auth_callback, "wq_open_patches_after_login", "automatic navigation to Patches after login")
+design_rebuild = main.split("static void wq_apply_design(void)", 1)[1].split("#pragma mark - Full scan", 1)[0]
+require(design_rebuild, "if (!wq_auth_has_valid_session())", "design changes cannot reopen the app without a valid KeyAuth session")
+tabs = main.split("@implementation WQPrismTabController", 1)[1].split("#pragma mark - Classic start screen", 1)[0]
+require(tabs, 'WQPatchViewController *patches = [WQPatchViewController new];', "Patches has its own tab controller")
+require(tabs, 'initWithTitle:@"External"', "the primary bottom tab is labeled External")
+require(tabs, 'image:[UIImage systemImageNamed:@"bandage.fill"] tag:0', "Patches is the first tab and retains its icon")
+require(tabs, "self.viewControllers = @[patchesNav, appsNav, cleanNav, vaultNav, homeNav];", "Patches is the primary bottom tab")
+require(tabs, "self.selectedIndex = 0;", "the app starts on Patches")
+require(tabs, 'WQLocalizedNullable(@"Home")', "the former Home tab remains localized as Registro")
 require(main, "strongDelegate.window.rootViewController = strongGate;", "expired login returns to the gate")
 require(main, "wq_install_preloaded_patches();", "bundled patches import at app launch")
 require(main, "wq_prepare_backup_storage();", "legacy backups migrate before app launch")
 require(patches, "scheduledTimerWithTimeInterval:60", "server patches refresh while catalog is open")
 require(patches, "[_serverSyncTimer invalidate];", "server patches refresh stops when catalog closes")
+require(patches, "wq_patch_reconcile_server_packages(serverPackages, serverIDs)", "server package list reconciles removed imports")
+require(patches, "NSString *restoreError = wq_patch_restore(patch);", "a removed server patch is restored before local deletion")
+require(patches, "patch[@\"serverPackageID\"]", "server deletion never matches local-only patches")
+require(patches, "if (!packageID.length || [availableIDs containsObject:packageID]) continue;",
+    "server-owned patches reconcile even if the defaults index is missing")
+require(patches, "if (candidates.count != 1) continue;", "legacy server imports are matched only when their name is unique")
+require(patches, "metadata[@\"serverPackageID\"] = packageID;", "legacy server imports acquire ownership before reconciliation")
+patch_apply = patches.split("static NSString *wq_patch_apply(", 1)[1].split("static NSString *wq_patch_restore(", 1)[0]
+patch_restore = patches.split("static NSString *wq_patch_restore(", 1)[1].split("static NSSet<NSString *> *wq_patch_reconcile_server_packages", 1)[0]
+for operation, body in (("apply", patch_apply), ("restore", patch_restore)):
+    require(body, "wq_write_from_file_with_backup(destination,", f"patch {operation} captures a transaction backup")
+    require(body, "&transactionBackup, &error)", f"patch {operation} receives its transaction backup unit")
+    require(body, "wq_patch_discard_write_backup(transactionBackup, patch[@\"name\"]);",
+        f"patch {operation} deletes the redundant backup after success")
+require(patches, '#import <ImageIO/ImageIO.h>', "Patches can decode the supplied GIF")
+require(patches, "CGImageSourceCreateWithURL", "Patches decodes the animated banner")
+require(patches, 'URLForResource:@"PatchesBanner" withExtension:@"gif"', "Patches header loads the provided GIF")
+require(patches, "UIImage animatedImageWithImages:frames duration:duration", "Patches renders the GIF animation")
+require(patches, "[transparentAppearance configureWithTransparentBackground]", "banner can extend beneath the navigation bar")
+require(patches, "self.tableView.contentInsetAdjustmentBehavior = UIScrollViewContentInsetAdjustmentNever;",
+    "banner controls its top inset below the status bar")
+require(patches, "bannerFrame.heightAnchor constraintEqualToConstant:140", "banner fills the marked upper region")
+require(patches, "bannerFrame.leadingAnchor constraintEqualToAnchor:header.leadingAnchor", "banner spans edge to edge")
+require(patches, "content.topAnchor constraintEqualToAnchor:bannerFrame.bottomAnchor constant:12",
+    "brand content stays separated below the banner")
+require(patches, 'UIImageView *brandIcon = [[UIImageView alloc] initWithImage:[UIImage imageNamed:@"AppIcon1024"]];',
+    "BAIJ STORE logo remains beside the brand title")
+require(patches, 'self.navigationItem.largeTitleDisplayMode = UINavigationItemLargeTitleDisplayModeNever;',
+    "large Patches title is removed")
+require(patches, 'addButton.menu = _addMenu;', "the plus menu moves into the BAIJ STORE header")
+require(patches, "if (!UIAccessibilityIsReduceMotionEnabled())", "GIF animation respects Reduce Motion")
+require(build_script, 'cp "$ROOT/icons/AppIcon1024.png" "$APP/AppIcon1024.png"',
+    "build packages the BAIJ STORE icon as a loadable image resource")
+require(build_script, 'PATCHES_BANNER_SOURCE="$ROOT/Resources/PatchesBanner.gif"',
+    "build prefers the optimized Patches GIF")
+require(build_script, 'PATCHES_BANNER_SOURCE="$ROOT/icons/src/IMG_7378.gif"',
+    "build falls back to the source GIF in icons/src")
+require(build_script, 'cp "$PATCHES_BANNER_SOURCE" "$APP/PatchesBanner.gif"',
+    "build packages the Patches GIF")
+require(build_script, "-framework ImageIO", "build links the GIF decoder framework")
+require(build_script, 'cmp -s "$ROOT/icons/AppIcon1024.png" "$app_path/AppIcon1024.png"',
+    "build validates the packaged BAIJ STORE icon resource")
+require(build_script, 'cmp -s "$PATCHES_BANNER_SOURCE" "$app_path/PatchesBanner.gif"',
+    "build validates the packaged Patches GIF")
+require(patches, 'UIImageView *bolt = [[UIImageView alloc] initWithImage:[UIImage systemImageNamed:@"bolt.fill"]];',
+    "patch cards retain the lightning symbol")
+forbid(patches, 'systemImageNamed:@"key.horizontal.fill"', "key symbol in Patches branding")
+require(auth_gate, 'UIImageView *keyIcon = [[UIImageView alloc] initWithImage:[UIImage imageNamed:@"AppIcon1024"]];',
+    "license field uses the BAIJ STORE icon asset")
+forbid(auth_gate, 'systemImageNamed:@"key.fill"', "generic key mark in the license field")
+forbid(auth_gate, 'systemImageNamed:@"key.horizontal.fill"', "generic key fallback in the login logo")
+require(auth_gate, "if (!wq_auth_has_valid_session()) return nil;", "license expiry is bound to the active HWID session")
+complete_auth = auth_gate.split("- (void)completeAuthenticationForLicense:", 1)[1].split("- (void)beginSessionMonitoring", 1)[0]
+require(complete_auth, "!wq_auth_session_is_valid(cleanLicense) || !wq_auth_access_token().length",
+    "login completion refuses invalid sessions and missing KeyAuth tokens")
+require(patches, 'NSDate *keyExpiryDate = wq_auth_license_expiry_date();', "Device Status reads the confirmed license expiry")
+require(patches, '@[@"hourglass", @"Key", keyTimeRemaining', "Device Status shows compact remaining license time")
+apps_source = (ROOT / "WQApps.m").read_text(encoding="utf-8")
+forbid(apps_source, "pickBackupToShare", "external backup sharing from Apps")
+forbid(apps_source, "wq_share_folder", "external backup sharing from Apps")
 forbid(main, "WQ Files", "old in-app product name")
 forbid(main, "WQ FILES", "old uppercase product name")
 forbid(main, '@"About"', "removed About setting")
 forbid(main, '@"Check for Updates"', "removed update setting")
 require(main, "return section == 0 ? 10 : section == 1 ? 6", "Prism settings row counts")
+home_interface = main.split("- (void)buildInterface\n{", 1)[1].split("- (void)buildHomeSections", 1)[0]
+for hidden_section in ("_homeSections", "_favoritesHeader", "_favoritesRail", "_systemSection"):
+    require(home_interface, f"{hidden_section}.hidden = YES;", f"Home hides {hidden_section}")
 require(main, "if (section == 2) return 11;", "classic settings row count")
 require(main, "row == 7 ? 5 : row > 3 ? row - 1 : row", "classic settings row mapping")
 require(main, "_scanNeedsRefresh || _lastReloadFinished <= 0", "restart after canceled scan or stale metadata")

@@ -316,9 +316,9 @@ class LocalizationTests(unittest.TestCase):
 
     def test_bundle_and_build_declare_localizations(self):
         info = plistlib.loads((ROOT / "Info.plist").read_bytes())
-        self.assertEqual(set(info["CFBundleLocalizations"]), {"en", *LANGUAGES})
+        self.assertEqual(set(info["CFBundleLocalizations"]), {"en", "es"})
         build = (ROOT / "build.sh").read_text(encoding="utf-8")
-        self.assertIn('for lproj in "$ROOT"/*.lproj', build)
+        self.assertIn("for language in en es; do", build)
         self.assertIn('cp -R "$lproj" "$APP/"', build)
 
 

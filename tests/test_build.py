@@ -13,6 +13,9 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 BUILD = ROOT / "build.sh"
+PATCHES_BANNER = ROOT / "Resources" / "PatchesBanner.gif"
+if not PATCHES_BANNER.is_file():
+    PATCHES_BANNER = ROOT / "icons" / "src" / "IMG_7378.gif"
 
 
 FAKE_XCRUN = r'''#!/bin/sh
@@ -22,6 +25,7 @@ if [ "$1" = "--sdk" ] && [ "$3" = "--show-sdk-path" ]; then
     exit 0
 fi
 if [ "$1" = "--sdk" ] && [ "$3" = "clang" ]; then
+    if [ -n "${FAKE_COMPILE_LOG:-}" ]; then printf 'clang\n' >> "$FAKE_COMPILE_LOG"; fi
     if [ -n "${FAKE_CLANG_ARGS:-}" ]; then printf '%s\n' "$@" > "$FAKE_CLANG_ARGS"; fi
     output=
     previous=
@@ -39,6 +43,7 @@ if [ "$1" = "--sdk" ] && [ "$3" = "--find" ]; then
     exit 0
 fi
 if [ "$1" = "--sdk" ] && [ "$3" = "swiftc" ]; then
+    if [ -n "${FAKE_COMPILE_LOG:-}" ]; then printf 'swiftc\n' >> "$FAKE_COMPILE_LOG"; fi
     output=
     constants=
     previous=
@@ -83,8 +88,8 @@ if [ "$1" = "actool" ]; then
         previous=$argument
     done
     test -n "$compile" && test -n "$partial"
-    test -f "$2/AppIcon.appiconset/AppIcon1024-dark.png"
-    test -f "$2/AppIcon.appiconset/AppIcon1024-tinted.png"
+    test -f "$2/AppIcon.appiconset/AppIcon1024.png"
+    if grep -q '"appearances"' "$2/AppIcon.appiconset/Contents.json"; then exit 1; fi
     printf 'fixture catalog\n' > "$compile/Assets.car"
     printf 'fixture icon\n' > "$compile/AppIcon60x60@2x.png"
     cat > "$partial" <<'PLIST'
@@ -189,6 +194,8 @@ class StagedBuildTests(unittest.TestCase):
             (project / "icons").mkdir()
             for name in ("AppIcon1024.png", "AppIcon1024-dark.png", "AppIcon1024-tinted.png"):
                 (project / "icons" / name).write_bytes(b"fixture icon")
+            (project / "icons" / "src").mkdir()
+            shutil.copy2(ROOT / "icons" / "src" / "IMG_7378.gif", project / "icons" / "src" / "IMG_7378.gif")
             environment = self._fake_environment(root)
             environment.pop("WQFILES_FINAL_IPA", None)
             result = subprocess.run(
@@ -202,11 +209,13 @@ class StagedBuildTests(unittest.TestCase):
     def _project_copy(self, root: Path, runner: str | None, executable: bool = True) -> Path:
         project = root / "project"
         project.mkdir()
-        for name in ("build.sh", "Info.plist", "entitlements.plist", "WQShortcuts.swift"):
+        for name in ("build.sh", "Info.plist", "entitlements.plist", "entitlements-trollstore.plist", "WQShortcuts.swift"):
             shutil.copy2(ROOT / name, project / name)
         (project / "icons").mkdir()
         for name in ("AppIcon1024.png", "AppIcon1024-dark.png", "AppIcon1024-tinted.png"):
             (project / "icons" / name).write_bytes(b"fixture icon")
+        (project / "icons" / "src").mkdir()
+        shutil.copy2(ROOT / "icons" / "src" / "IMG_7378.gif", project / "icons" / "src" / "IMG_7378.gif")
         (project / "tests").mkdir()
         if runner is not None:
             path = project / "tests" / "run_all_tests.sh"
@@ -309,6 +318,10 @@ class StagedBuildTests(unittest.TestCase):
                 self.assertIn("Payload/WQFiles.app/WQFiles", archive.namelist())
                 self.assertIn("Payload/WQFiles.app/Info.plist", archive.namelist())
                 self.assertIn("Payload/WQFiles.app/Assets.car", archive.namelist())
+                self.assertEqual(archive.read("Payload/WQFiles.app/AppIcon1024.png"),
+                                 (ROOT / "icons" / "AppIcon1024.png").read_bytes())
+                self.assertEqual(archive.read("Payload/WQFiles.app/PatchesBanner.gif"),
+                                 PATCHES_BANNER.read_bytes())
                 # Every version's notes ship in the app (Settings → Release Notes).
                 notes = sorted(path.name for path in ROOT.glob("RELEASE_NOTES_*.md"))
                 self.assertTrue(notes)
@@ -317,6 +330,34 @@ class StagedBuildTests(unittest.TestCase):
                 info = plistlib.loads(archive.read("Payload/WQFiles.app/Info.plist"))
                 self.assertEqual(info["CFBundleIcons"]["CFBundlePrimaryIcon"]["CFBundleIconName"], "AppIcon")
                 self.assertNotIn("CFBundleIcons~ipad", info)
+
+    def test_builds_both_signed_variants_with_one_compile(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            project = self._project_copy(root, None)
+            environment = self._fake_environment(root)
+            environment["WQFILES_FINAL_IPA"] = "BAIJ-STORE.ipa"
+            environment["WQFILES_TROLLSTORE_IPA"] = "BAIJ-STORE-trollstore.tipa"
+            compile_log = root / "compile.log"
+            environment["FAKE_COMPILE_LOG"] = str(compile_log)
+            result = subprocess.run(
+                [str(project / "build.sh")], cwd=project, env=environment,
+                text=True, capture_output=True, check=False,
+            )
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertEqual(compile_log.read_text(encoding="utf-8").splitlines(), ["swiftc", "clang"])
+            ipa = project / "BAIJ-STORE.ipa"
+            tipa = project / "BAIJ-STORE-trollstore.tipa"
+            self.assertTrue(ipa.is_file())
+            self.assertTrue(tipa.is_file())
+            with zipfile.ZipFile(ipa) as archive:
+                self.assertIsNone(archive.testzip())
+                generic = plistlib.loads(archive.read("Payload/WQFiles.app/.fake-entitlements.plist"))
+                self.assertNotIn("application-identifier", generic)
+            with zipfile.ZipFile(tipa) as archive:
+                self.assertIsNone(archive.testzip())
+                trollstore = plistlib.loads(archive.read("Payload/WQFiles.app/.fake-entitlements.plist"))
+                self.assertEqual(trollstore["application-identifier"], "WQFILES000.cz.kolbi.wqfiles")
 
     def test_zip_failure_preserves_existing_final_ipa_and_cleans_siblings(self):
         with tempfile.TemporaryDirectory() as directory:

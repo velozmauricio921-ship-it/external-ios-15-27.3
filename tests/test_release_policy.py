@@ -13,6 +13,11 @@ class ReleasePolicyTests(unittest.TestCase):
             info = plistlib.load(plist_file)
         self.assertEqual(info["MinimumOSVersion"], "15.0")
 
+    def test_info_plist_forces_dark_appearance(self):
+        with (ROOT / "Info.plist").open("rb") as plist_file:
+            info = plistlib.load(plist_file)
+        self.assertEqual(info["UIUserInterfaceStyle"], "Dark")
+
     def test_launch_gate_admits_ios_15(self):
         source = (ROOT / "main.m").read_text(encoding="utf-8")
         self.assertIn("operatingSystemVersion.majorVersion >= 15", source)
