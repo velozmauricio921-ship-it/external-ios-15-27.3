@@ -4,9 +4,9 @@ on:
   workflow_dispatch:
     inputs:
       auth_profile_id:
-        description: ID del perfil BAIJ STORE creado en el servidor
+        description: ID del perfil activo en el servidor; BAIJ STORE usa baij-store
         required: true
-        default: dm
+        default: baij-store
         type: string
       entitlement_profile:
         description: Perfil de firmas disponible para hotd0g
@@ -20,7 +20,7 @@ on:
 jobs:
   build:
     name: Build iOS IPA
-    runs-on: macos-latest
+    runs-on: macos-15-intel
     permissions:
       actions: write
       contents: read
@@ -36,6 +36,9 @@ jobs:
 
       - name: Verify patch sources
         run: |
+          test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleDisplayName' Info.plist)" = "BAIJ STORE"
+          test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleName' Info.plist)" = "BAIJ STORE"
+          test -s icons/AppIcon1024.png
           test -f WQPatch.h
           test -f WQPatch.m
           test -f WQPatchCrypto.h
@@ -66,19 +69,21 @@ jobs:
         env:
           WQ_ENTITLEMENTS: ${{ inputs.entitlement_profile == 'hotd0g' && 'entitlements-hotd0g.plist' || 'entitlements.plist' }}
           WQFILES_FINAL_IPA: BAIJ-STORE.ipa
+          WQFILES_TROLLSTORE_IPA: BAIJ-STORE-trollstore.tipa
           WQ_SKIP_PREFLIGHT: "1"
           WQ_AUTH_API_URL: ${{ vars.WQ_AUTH_API_URL || secrets.WQ_AUTH_API_URL }}
           WQ_AUTH_PROFILE_ID: ${{ inputs.auth_profile_id }}
         run: ./build.sh
 
-      - name: Build TrollStore TIPA
-        env:
-          WQ_ENTITLEMENTS: entitlements-trollstore.plist
-          WQFILES_FINAL_IPA: WQFiles-trollstore.tipa
-          WQ_SKIP_PREFLIGHT: "1"
-          WQ_AUTH_API_URL: ${{ vars.WQ_AUTH_API_URL || secrets.WQ_AUTH_API_URL }}
-          WQ_AUTH_PROFILE_ID: ${{ inputs.auth_profile_id }}
-        run: ./build.sh
+      - name: Verify BAIJ STORE branding
+        run: |
+          check_dir=$(mktemp -d)
+          trap 'rm -rf "$check_dir"' EXIT
+          unzip -q BAIJ-STORE.ipa -d "$check_dir"
+          app="$check_dir/Payload/WQFiles.app"
+          test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleDisplayName' "$app/Info.plist")" = "BAIJ STORE"
+          test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleName' "$app/Info.plist")" = "BAIJ STORE"
+          cmp -s icons/AppIcon1024.png "$app/AppIcon1024.png"
 
       - name: Upload IPA
         uses: actions/upload-artifact@v4
@@ -91,7 +96,7 @@ jobs:
       - name: Upload TrollStore TIPA
         uses: actions/upload-artifact@v4
         with:
-          name: WQFiles-trollstore
-          path: WQFiles-trollstore.tipa
+          name: BAIJ-STORE-trollstore
+          path: BAIJ-STORE-trollstore.tipa
           retention-days: 1
           if-no-files-found: error
