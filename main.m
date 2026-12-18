@@ -829,17 +829,18 @@ static void wq_open_media(UINavigationController *nav, NSString *path, BOOL (^st
     });
 }
 
-static void wq_open_file(UINavigationController *nav, NSString *path, BOOL readOnly, WQOpenMode mode)
+static void wq_open_file(UINavigationController *nav, NSString *path, BOOL readOnlyAsked, WQOpenMode mode)
 {
     if (!nav || !path.length) return;
-    wq_add_recent(path, path.lastPathComponent, NO, readOnly);
+    wq_add_recent(path, path.lastPathComponent, NO, readOnlyAsked);
     // All calls originate on the main thread. A newer explicit or automatic
     // open invalidates older sniff requests, and leaving the originating screen
     // also prevents a late push.
     NSUInteger request = ++wq_open_generation;
     UIViewController *origin = nav.topViewController;
-    void (^push)(WQOpenMode) = ^(WQOpenMode m) {
+    void (^push)(WQOpenMode, BOOL) = ^(WQOpenMode m, BOOL refused) {
         if (request != wq_open_generation || nav.topViewController != origin) return;
+        BOOL readOnly = readOnlyAsked || refused;
         if (m == WQOpenMedia) {
             wq_open_media(nav, path, ^BOOL { return request == wq_open_generation && nav.topViewController == origin; });
             return;
@@ -882,7 +883,8 @@ static void wq_open_file(UINavigationController *nav, NSString *path, BOOL readO
             NSData *head = wq_permission_hint(path, NO) ? nil : wq_read_range(path, 0, 4096, NULL);
             m = head ? wq_sniff(head) : WQOpenText;   // unreadable: the file viewer shows why
         }
-        dispatch_async(dispatch_get_main_queue(), ^{ push(m); });
+        BOOL refused = !readOnlyAsked && m != WQOpenMedia && wq_write_refusal(path) != nil;
+        dispatch_async(dispatch_get_main_queue(), ^{ push(m, refused); });
     });
 }
 
@@ -1073,8 +1075,8 @@ static void wq_save_recents(NSArray<NSDictionary *> *list)
 // are listed directly (no file-id scan).
 static NSString *wq_unreachable_areas_note(void)
 {
-    if (wq_system_areas_reachable()) return nil;
-    if (!wq_worse_query_supported_os())
+    if (wq_system_areas_offered()) return nil;
+    if (!wq_worse_query_supported_os() || wq_system_areas_reachable())
         return WQLocalized(@"With hotd0g, BAIJ STORE reaches app, extension, daemon and App Group data and Media under /var/mobile. On iOS 18 and earlier, Library (/var/mobile/Library) is refused. System Data, System Groups and other folders under /var/containers can't be reached.");
     return WQLocalized(@"On iOS 26, System Data and System Groups can't be reached (worse_query covers them on iOS 27 only), and Internal Daemons need a scan of every file id: the first one can take most of an hour on a well-used device, later ones only check new files.");
 }
@@ -6449,7 +6451,7 @@ static NSArray<NSArray<NSString *> *> *wq_container_locations(void)
     // startup check); System Data on iOS 27.
     if (wq_app_bundles_reachable())
         [locations addObject:@[@"App Bundles", @"/private/var/containers/Bundle/Application", @"app.badge"]];
-    if (wq_system_areas_reachable())
+    if (wq_system_areas_offered())
         [locations addObject:@[@"System Data", @"/private/var/containers/Data/System", @"cpu"]];
     return locations;
 }
@@ -7575,7 +7577,7 @@ static void wq_present_go_to_path(UIViewController *host, void (^openFolder)(NSS
     BOOL cards = _homeLayout != WQHomeLayoutDefault;
     _systemGlass.hidden = cards;
     _systemCards.hidden = !cards;
-    if (cards && wq_system_areas_reachable()) {
+    if (cards && wq_system_areas_offered()) {
         // The same cards as Containers, so the layout reads as one list.
         hasRows = YES;
         NSArray<NSArray *> *items = @[
@@ -7601,7 +7603,7 @@ static void wq_present_go_to_path(UIViewController *host, void (^openFolder)(NSS
         } else {
             for (WQPrismCardView *card in made) [_systemCards addArrangedSubview:card];
         }
-    } else if (wq_system_areas_reachable()) {
+    } else if (wq_system_areas_offered()) {
         hasRows = YES;
         [_systemRows addArrangedSubview:[self systemRowWithTitle:WQLocalizedNullable(@"System Data")
                                                          subtitle:@"/containers/Data/System"
@@ -8459,29 +8461,29 @@ static void wq_setup_hotdog_carrier(UIViewController *host, UIView *source, void
 {
     [super viewDidLoad];
     WQPrismHomeViewController *home = [WQPrismHomeViewController new];
-    WQAppsViewController *apps = [WQAppsViewController new];
     WQCacheCleanerViewController *clean = [WQCacheCleanerViewController new];
-    WQPrismVaultViewController *vault = [WQPrismVaultViewController new];
-    WQPatchViewController *patches = [WQPatchViewController new];
+    WQPatchViewController *aim = [[WQPatchViewController alloc] initWithSubcategory:@"Aim"];
+    WQPatchViewController *holos = [[WQPatchViewController alloc] initWithSubcategory:@"Holos"];
+    WQPatchViewController *texturas = [[WQPatchViewController alloc] initWithSubcategory:@"Texturas"];
 
     WQNavigationController *homeNav = [[WQNavigationController alloc] initWithRootViewController:home];
-    WQNavigationController *appsNav = [[WQNavigationController alloc] initWithRootViewController:apps];
     WQNavigationController *cleanNav = [[WQNavigationController alloc] initWithRootViewController:clean];
-    WQNavigationController *vaultNav = [[WQNavigationController alloc] initWithRootViewController:vault];
-    WQNavigationController *patchesNav = [[WQNavigationController alloc] initWithRootViewController:patches];
+    WQNavigationController *aimNav = [[WQNavigationController alloc] initWithRootViewController:aim];
+    WQNavigationController *holosNav = [[WQNavigationController alloc] initWithRootViewController:holos];
+    WQNavigationController *texturasNav = [[WQNavigationController alloc] initWithRootViewController:texturas];
 
     homeNav.tabBarItem = [[UITabBarItem alloc] initWithTitle:WQLocalizedNullable(@"Home")
         image:[UIImage systemImageNamed:@"doc.text"] tag:4];
-    appsNav.tabBarItem = [[UITabBarItem alloc] initWithTitle:WQLocalizedNullable(@"Apps")
-        image:[UIImage systemImageNamed:@"square.grid.3x3.fill"] tag:1];
+    holosNav.tabBarItem = [[UITabBarItem alloc] initWithTitle:WQLocalizedNullable(@"Holos")
+        image:[UIImage systemImageNamed:@"viewfinder"] tag:1];
     cleanNav.tabBarItem = [[UITabBarItem alloc] initWithTitle:WQLocalizedNullable(@"Clean")
         image:[UIImage systemImageNamed:@"sparkles"] tag:2];
-    vaultNav.tabBarItem = [[UITabBarItem alloc] initWithTitle:WQLocalizedNullable(@"Backups")
-        image:[UIImage systemImageNamed:@"clock.arrow.circlepath"] tag:3];
-    patchesNav.tabBarItem = [[UITabBarItem alloc] initWithTitle:@"External"
-        image:[UIImage systemImageNamed:@"bandage.fill"] tag:0];
+    texturasNav.tabBarItem = [[UITabBarItem alloc] initWithTitle:WQLocalizedNullable(@"Texturas")
+        image:[UIImage systemImageNamed:@"square.grid.3x3.fill"] tag:3];
+    aimNav.tabBarItem = [[UITabBarItem alloc] initWithTitle:@"External"
+        image:[UIImage systemImageNamed:@"scope"] tag:0];
 
-    self.viewControllers = @[patchesNav, appsNav, cleanNav, vaultNav, homeNav];
+    self.viewControllers = @[aimNav, holosNav, cleanNav, texturasNav, homeNav];
     self.selectedIndex = 0;
     self.delegate = self;
     self.tabBar.tintColor = wq_theme_accent();
@@ -8757,7 +8759,7 @@ static void wq_setup_hotdog_carrier(UIViewController *host, UIView *source, void
     // System Groups is the extra last row, on iOS 27 only.
     if (section == 3) return wq_worse_query_supported_os() ? 3 : 2;   // Access Route, hotd0g Local Setup, Reset Access Cache (worse_query only)
     if (section == 2) return 11;   // row 6: Sharing Password, row 7: Show Folder Sizes, row 8: App Store Icons, rows 9 and 10: Shortcuts read and change
-    return section == 0 ? (NSInteger)_locations.count + (wq_system_areas_reachable() ? 1 : 0) : 11;   // row 10: Release Notes
+    return section == 0 ? (NSInteger)_locations.count + (wq_system_areas_offered() ? 1 : 0) : 11;   // row 10: Release Notes
 }
 
 - (NSString *)tableView:(UITableView *)tableView titleForHeaderInSection:(NSInteger)section
@@ -9003,6 +9005,23 @@ static void wq_setup_hotdog_carrier(UIViewController *host, UIView *source, void
     self.title = WQLocalizedNullable(@"BAIJ STORE");
     self.navigationController.navigationBar.prefersLargeTitles = YES;
     self.tableView.tableHeaderView = wq_device_header(self.view.bounds.size.width);
+}
+
+- (void)viewDidAppear:(BOOL)animated
+{
+    [super viewDidAppear:animated];
+    static BOOL offered;
+    if (offered || _running || self.presentedViewController || !self.view.window) return;
+    if (wq_worse_query_available() || wq_hotdog_has_carrier()) return;
+    if (wq_hotdog_identity_problem() || wq_hotdog_service_refused()) return;
+    BOOL foldersFailed = NO;
+    for (WQHealthCheck *check in _checks)
+        if ([check.key isEqualToString:@"Other apps' folders"] && check.state == WQHealthFailed) foldersFailed = YES;
+    if (!foldersFailed) return;
+    offered = YES;
+    wq_log(@"health: no hotd0g carrier; offering Local Setup");
+    __weak typeof(self) weakSelf = self;
+    wq_setup_hotdog_carrier(self, nil, ^{ [weakSelf retry]; });
 }
 
 - (void)retry

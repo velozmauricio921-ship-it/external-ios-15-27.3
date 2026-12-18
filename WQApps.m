@@ -2251,7 +2251,8 @@ static void WQAppScanWatch(WQScanCancellation *cancellation, NSUInteger lastSeri
 - (void)tableView:(UITableView *)tableView didSelectRowAtIndexPath:(NSIndexPath *)indexPath
 {
     [tableView deselectRowAtIndexPath:indexPath animated:YES];
-    if (_busy || !self.visibleApps.count) return;
+    BOOL scanOnly = _scanning && !_mutating;
+    if ((_busy && !scanOnly) || !self.visibleApps.count) return;
     // With the search keyboard up, the app's menu (a popover on the row) was
     // laid out around the keyboard and broke when it went away. Put the
     // keyboard away first and open the menu once it's gone.
@@ -2296,6 +2297,22 @@ static void WQAppScanWatch(WQScanCancellation *cancellation, NSUInteger lastSeri
         sheet.popoverPresentationController.sourceView = cell ?: self.view;
         sheet.popoverPresentationController.sourceRect = (cell ?: self.view).bounds;
         [self presentViewController:sheet animated:YES completion:nil];
+        return;
+    }
+    if (_busy) {
+        UIAlertController *scanSheet = wq_alert_controller(WQVerbatim(app.name), WQVerbatim([NSString stringWithFormat:@"%@\n\n%@", app.bundleID,
+                     WQLocalized(@"Back up, restore and clear are available when the scan is done.")]), UIAlertControllerStyleActionSheet);
+        [scanSheet addAction:wq_alert_action(@"Open Data Folder", UIAlertActionStyleDefault, ^(UIAlertAction *__unused a) {
+            [self.navigationController pushViewController:[[WQDirViewController alloc] initWithPath:app.container title:app.name] animated:YES];
+        })];
+        [scanSheet addAction:wq_alert_action(@"Copy Bundle ID", UIAlertActionStyleDefault, ^(UIAlertAction *__unused a) {
+            UIPasteboard.generalPasteboard.string = app.bundleID;
+        })];
+        [scanSheet addAction:wq_alert_action(@"Cancel", UIAlertActionStyleCancel, nil)];
+        UITableViewCell *scanCell = [tableView cellForRowAtIndexPath:indexPath];
+        scanSheet.popoverPresentationController.sourceView = scanCell ?: self.view;
+        scanSheet.popoverPresentationController.sourceRect = (scanCell ?: self.view).bounds;
+        [self presentViewController:scanSheet animated:YES completion:nil];
         return;
     }
     UIAlertController *sheet = wq_alert_controller(WQVerbatim(app.name), WQVerbatim([NSString stringWithFormat:@"%@\n%@", app.bundleID,

@@ -231,6 +231,7 @@ static void wqh_alert(UIViewController *host, NSString *title, NSString *message
     NSString *prompt = _status ?: WQLocalizedFormat(@"%@ · %llu bytes%@%@", size, _size,
                                    _edits.count ? WQLocalizedFormat(@" · %lu changed", (unsigned long)_edits.count) : @"",
                                    _editState.saving ? WQLocalized(@" · Saving…") : @"");
+    if (_readOnly && !_status) prompt = [prompt stringByAppendingFormat:@" · %@", WQLocalized(@"read only")];
     self.navigationItem.prompt = prompt;
     NSMutableArray *items = [NSMutableArray array];
     if (!_readOnly) {

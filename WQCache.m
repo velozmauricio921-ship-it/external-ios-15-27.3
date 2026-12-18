@@ -621,7 +621,8 @@ static NSString *WQCacheSelectionKey(WQCacheItem *item)
         (_scanTask.status.length ? WQLocalized(_scanTask.status) : WQLocalized(@"Scan queued; previous results kept"))) :
         (_scanTask.status.length ? WQLocalized(_scanTask.status) : ([result[@"note"] isKindOfClass:NSString.class] ? result[@"note"] : nil));
     NSString *prompt = nil;
-    if (_scanTask.finishedAt) {
+    BOOL activelyScanning = _scanning && !_scanTask.paused;
+    if (_scanTask.finishedAt && !activelyScanning) {
         NSString *date = [NSDateFormatter localizedStringFromDate:_scanTask.finishedAt dateStyle:NSDateFormatterShortStyle timeStyle:NSDateFormatterShortStyle];
         prompt = WQLocalizedFormat(@"Last scanned %@ · Pull to refresh", date);
     }
@@ -629,7 +630,7 @@ static NSString *WQCacheSelectionKey(WQCacheItem *item)
     // The iPad's tab bar sits where the prompt is drawn: the list shows it then.
     BOOL covered = wq_tab_bar_covers_prompt(self);
     if (covered) self.navigationItem.prompt = nil;
-    else if (prompt) self.navigationItem.prompt = prompt;
+    else if (prompt || activelyScanning) self.navigationItem.prompt = prompt;
     _listNote = covered ? prompt : nil;
     if (!_scanning) [self.refreshControl endRefreshing];
     [self.tableView reloadData];
@@ -1222,8 +1223,12 @@ static NSString *WQCacheSelectionKey(WQCacheItem *item)
 {
     if (section == 0 || !_items.count) return nil;
     NSUInteger shown = self.visibleItems.count;
-    NSUInteger appCount = 0;
-    for (WQCacheItem *item in _items) if (!item.crashLogs) appCount++;
+    NSUInteger appCount = 0, customCount = 0;
+    for (WQCacheItem *item in _items) {
+        if (item.customRelative) customCount++;
+        else if (!item.crashLogs) appCount++;
+    }
+    if (customCount) return WQLocalizedFormat(@"%lu items", (unsigned long)_items.count);
     if (!appCount) return WQLocalized(@"Crash Logs");
     return _query.length ? WQLocalizedFormat(@"%lu of %lu", (unsigned long)shown, (unsigned long)_items.count)
                          : WQLocalizedFormat(@"%lu apps and extensions", (unsigned long)appCount);

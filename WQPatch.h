@@ -15,6 +15,7 @@ void wq_install_preloaded_patches(void);
 
 /// Main patch catalogue and Apply/Restore screen.
 @interface WQPatchViewController : UITableViewController
+- (instancetype)initWithSubcategory:(NSString *)subcategory;
 @end
 
 NS_ASSUME_NONNULL_END

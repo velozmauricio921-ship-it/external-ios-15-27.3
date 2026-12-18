@@ -59,6 +59,35 @@ static BOOL wq_patch_relative_ok(id value)
     return YES;
 }
 
+static NSString *wq_patch_subcategory(id value)
+{
+    if ([value isEqual:@"Holos"]) return @"Holos";
+    if ([value isEqual:@"Texturas"] || [value isEqual:@"Visuals"]) return @"Texturas";
+    return @"Aim";
+}
+
+static NSString *wq_patch_subcategory_for_name(id value, NSString *name)
+{
+    if ([value isKindOfClass:NSString.class] && [value length]) return wq_patch_subcategory(value);
+    NSString *lower = name.lowercaseString ?: @"";
+    if ([lower containsString:@"holo"]) return @"Holos";
+    if ([lower containsString:@"textur"] || [lower containsString:@"texture"] || [lower containsString:@"visual"])
+        return @"Texturas";
+    return @"Aim";
+}
+
+static void wq_patch_store_subcategory_if_missing(NSString *folder, NSString *subcategory)
+{
+    NSString *path = [folder stringByAppendingPathComponent:@"patch.json"];
+    NSData *data = [NSData dataWithContentsOfFile:path];
+    id object = data ? [NSJSONSerialization JSONObjectWithData:data options:NSJSONReadingMutableContainers error:nil] : nil;
+    if (![object isKindOfClass:NSDictionary.class] || [object[@"subcategory"] isKindOfClass:NSString.class]) return;
+    NSMutableDictionary *metadata = [object mutableCopy];
+    metadata[@"subcategory"] = wq_patch_subcategory(subcategory);
+    NSData *updated = [NSJSONSerialization dataWithJSONObject:metadata options:NSJSONWritingPrettyPrinted error:nil];
+    if (updated) [updated writeToFile:path atomically:YES];
+}
+
 static NSDictionary *wq_patch_read(NSString *folder, NSString **errorText)
 {
     NSData *jsonData = [NSData dataWithContentsOfFile:[folder stringByAppendingPathComponent:@"patch.json"]];
@@ -99,7 +128,8 @@ static NSDictionary *wq_patch_read(NSString *folder, NSString **errorText)
     if (!clean.count) { if (errorText) *errorText = @"The patch contains no usable files."; return nil; }
 
     NSString *name = [dict[@"name"] isKindOfClass:NSString.class] && [dict[@"name"] length] ? dict[@"name"] : folder.lastPathComponent;
-    NSMutableDictionary *patch = [@{ @"folder": folder, @"name": name, @"bundleID": bundleID, @"files": clean } mutableCopy];
+    NSMutableDictionary *patch = [@{ @"folder": folder, @"name": name, @"bundleID": bundleID, @"files": clean,
+                                    @"subcategory": wq_patch_subcategory_for_name(dict[@"subcategory"], name) } mutableCopy];
     return patch;
 }
 
@@ -446,7 +476,10 @@ static NSDictionary *wq_patch_3105_decode(NSData *file, NSString *password, NSSt
 
     if (!clean.count) { if (errorText) *errorText = @"The 3105 package has no supported replacement rules."; return nil; }
     NSString *name = [project[@"name"] isKindOfClass:NSString.class] && [project[@"name"] length] ? project[@"name"] : @"3105 Patch";
-    return @{ @"name": name, @"rules": clean, @"skipped": @(skipped) };
+    NSMutableDictionary *package = [@{ @"name": name, @"rules": clean, @"skipped": @(skipped) } mutableCopy];
+    if ([project[@"subcategory"] isKindOfClass:NSString.class])
+        package[@"subcategory"] = wq_patch_subcategory(project[@"subcategory"]);
+    return package;
 }
 
 static NSArray<NSString *> *wq_patch_3105_install(NSDictionary *package, NSString **errorText)
@@ -487,6 +520,8 @@ static NSArray<NSString *> *wq_patch_3105_install(NSDictionary *package, NSStrin
         }
 
         NSMutableDictionary *metadata = [@{ @"name": base, @"bundleID": bundle, @"files": files } mutableCopy];
+        if ([package[@"subcategory"] isKindOfClass:NSString.class])
+            metadata[@"subcategory"] = wq_patch_subcategory(package[@"subcategory"]);
         if ([package[@"serverPackageID"] isKindOfClass:NSString.class])
             metadata[@"serverPackageID"] = package[@"serverPackageID"];
         NSData *json = [NSJSONSerialization dataWithJSONObject:metadata options:NSJSONWritingPrettyPrinted error:nil];
@@ -543,6 +578,7 @@ static void wq_patch_install_preloaded_packages(void)
                 [NSFileManager.defaultManager removeItemAtPath:folder.stringByDeletingLastPathComponent error:nil];
                 continue;
             }
+            wq_patch_store_subcategory_if_missing(folder, wq_patch_subcategory_for_name(nil, url.lastPathComponent));
 
             NSString *destination = [wq_patch_root() stringByAppendingPathComponent:folder.lastPathComponent];
             NSUInteger suffix = 2;
@@ -555,8 +591,11 @@ static void wq_patch_install_preloaded_packages(void)
             BOOL needsPassword = NO;
             NSDictionary *package = wq_patch_3105_decode(data, nil, &decodeError, &needsPassword);
             if (!package || needsPassword) continue;
+            NSMutableDictionary *categorizedPackage = [package mutableCopy];
+            if (![categorizedPackage[@"subcategory"] isKindOfClass:NSString.class])
+                categorizedPackage[@"subcategory"] = wq_patch_subcategory_for_name(nil, url.lastPathComponent);
             NSString *installError = nil;
-            NSArray *created = wq_patch_3105_install(package, &installError);
+            NSArray *created = wq_patch_3105_install(categorizedPackage, &installError);
             if (!created.count) continue;
         }
 
@@ -573,13 +612,22 @@ void wq_install_preloaded_patches(void)
 #pragma mark - Patch form
 
 @interface WQPatchFormViewController : UITableViewController <UIDocumentPickerDelegate>
+- (instancetype)initWithSubcategory:(NSString *)subcategory;
 @end
 
 @implementation WQPatchFormViewController {
+    NSString *_subcategory;
     UITextField *_nameField;
     UITextField *_bundleField;
     UITextField *_targetField;
     NSURL *_pickedURL;
+}
+
+- (instancetype)initWithSubcategory:(NSString *)subcategory
+{
+    if ((self = [super initWithStyle:UITableViewStyleInsetGrouped]))
+        _subcategory = wq_patch_subcategory(subcategory);
+    return self;
 }
 
 - (void)viewDidLoad
@@ -656,7 +704,8 @@ void wq_install_preloaded_patches(void)
         BOOL copied = [NSFileManager.defaultManager copyItemAtURL:picked toURL:[NSURL fileURLWithPath:[folder stringByAppendingPathComponent:sourceName]] error:&error];
         if (scoped) [picked stopAccessingSecurityScopedResource];
         if (!copied) { dispatch_async(dispatch_get_main_queue(), ^{ wq_alert(weakSelf, WQVerbatim(@"Create Patch"), WQVerbatim(error.localizedDescription ?: @"Could not copy the file.")); }); return; }
-        NSDictionary *metadata = @{ @"name": name, @"bundleID": bundle, @"files": @[@{ @"source": sourceName, @"target": target }] };
+        NSDictionary *metadata = @{ @"name": name, @"bundleID": bundle, @"subcategory": _subcategory ?: @"Aim",
+                        @"files": @[@{ @"source": sourceName, @"target": target }] };
         NSData *json = [NSJSONSerialization dataWithJSONObject:metadata options:NSJSONWritingPrettyPrinted error:nil];
         BOOL saved = [json writeToFile:[folder stringByAppendingPathComponent:@"patch.json"] atomically:YES];
         dispatch_async(dispatch_get_main_queue(), ^{
@@ -670,6 +719,9 @@ void wq_install_preloaded_patches(void)
 
 #pragma mark - Patches view controller
 
+static NSString *const kWQPatchCatalogChangedNotification = @"WQPatchCatalogChanged";
+static BOOL gWQPatchServerSyncInFlight;
+
 typedef NS_ENUM(NSInteger, WQPatchPickerMode) { WQPatchPickerDM, WQPatchPicker3105 };
 
 @interface WQPatchViewController () <UIDocumentPickerDelegate>
@@ -677,16 +729,30 @@ typedef NS_ENUM(NSInteger, WQPatchPickerMode) { WQPatchPickerDM, WQPatchPicker31
 
 @implementation WQPatchViewController {
     NSArray<NSDictionary *> *_patches;
+    NSString *_subcategory;
     WQPatchPickerMode _pickerMode;
     BOOL _serverSyncInFlight;
     NSTimer *_serverSyncTimer;
     UIMenu *_addMenu;
 }
 
+- (instancetype)init
+{
+    return [self initWithSubcategory:@"Aim"];
+}
+
+- (instancetype)initWithSubcategory:(NSString *)subcategory
+{
+    if ((self = [super initWithStyle:UITableViewStylePlain]))
+        _subcategory = wq_patch_subcategory(subcategory);
+    return self;
+}
+
 - (void)viewDidLoad
 {
     [super viewDidLoad];
-    self.title = nil;
+    [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(patchCatalogDidChange:) name:kWQPatchCatalogChangedNotification object:nil];
+    self.title = WQLocalized(_subcategory);
     self.navigationItem.largeTitleDisplayMode = UINavigationItemLargeTitleDisplayModeNever;
     self.tableView.backgroundColor = [UIColor colorWithRed:0.018 green:0.035 blue:0.055 alpha:1.0];
     self.tableView.separatorStyle = UITableViewCellSeparatorStyleNone;
@@ -703,13 +769,24 @@ typedef NS_ENUM(NSInteger, WQPatchPickerMode) { WQPatchPickerDM, WQPatchPicker31
     UIAction *dm = [UIAction actionWithTitle:@"Import DM" image:[UIImage systemImageNamed:@"arrow.down.doc.fill"] identifier:nil handler:^(UIAction *__unused a) { [weakSelf importDM]; }];
     UIAction *p3105 = [UIAction actionWithTitle:@"Import 3105" image:[UIImage systemImageNamed:@"square.and.arrow.down.on.square"] identifier:nil handler:^(UIAction *__unused a) { [weakSelf import3105]; }];
     UIAction *create = [UIAction actionWithTitle:@"Create Patch" image:[UIImage systemImageNamed:@"plus.app.fill"] identifier:nil handler:^(UIAction *__unused a) {
-        WQPatchFormViewController *form = [WQPatchFormViewController new];
+        WQPatchFormViewController *form = [[WQPatchFormViewController alloc] initWithSubcategory:weakSelf->_subcategory];
         UINavigationController *nav = [[UINavigationController alloc] initWithRootViewController:form];
         nav.modalPresentationStyle = UIModalPresentationFormSheet;
         [weakSelf presentViewController:nav animated:YES completion:nil];
     }];
     _addMenu = [UIMenu menuWithChildren:@[dm, p3105, create]];
     self.tableView.tableHeaderView = [self patchesHeaderView];
+}
+
+- (void)patchCatalogDidChange:(NSNotification *)notification
+{
+    (void)notification;
+    [self reload];
+}
+
+- (void)dealloc
+{
+    [NSNotificationCenter.defaultCenter removeObserver:self name:kWQPatchCatalogChangedNotification object:nil];
 }
 
 - (UIView *)patchesHeaderView
@@ -760,7 +837,7 @@ typedef NS_ENUM(NSInteger, WQPatchPickerMode) { WQPatchPickerDM, WQPatchPicker31
     brand.adjustsFontForContentSizeCategory = YES;
     brand.numberOfLines = 1;
     UILabel *subtitle = [UILabel new];
-    subtitle.text = WQLocalized(@"PATCH CONTROL CENTER");
+    subtitle.text = [WQLocalized(_subcategory) uppercaseString];
     subtitle.textColor = [UIColor colorWithRed:0.12 green:0.78 blue:0.88 alpha:1.0];
     subtitle.font = [UIFont systemFontOfSize:9 weight:UIFontWeightBold];
     subtitle.adjustsFontForContentSizeCategory = YES;
@@ -978,11 +1055,13 @@ typedef NS_ENUM(NSInteger, WQPatchPickerMode) { WQPatchPickerDM, WQPatchPicker31
         NSString *error = nil;
         NSDictionary *patch = wq_patch_read(folder, &error);
         if (patch) {
+            if (![patch[@"subcategory"] isEqualToString:_subcategory]) continue;
             NSMutableDictionary *item = [patch mutableCopy];
             item[@"applied"] = @([wq_patch_state(folder)[@"applied"] boolValue]);
             [items addObject:item];
         } else {
-            [items addObject:@{ @"folder": folder, @"name": name, @"error": error ?: @"Invalid patch." }];
+            if ([_subcategory isEqualToString:@"Aim"])
+                [items addObject:@{ @"folder": folder, @"name": name, @"subcategory": @"Aim", @"error": error ?: @"Invalid patch." }];
         }
     }
     _patches = items;
@@ -1029,6 +1108,7 @@ typedef NS_ENUM(NSInteger, WQPatchPickerMode) { WQPatchPickerDM, WQPatchPicker31
             wq_alert(self, WQVerbatim(@"Invalid DM Patch"), WQVerbatim(validationError ?: @"The patch metadata is invalid."));
             return;
         }
+        wq_patch_store_subcategory_if_missing(folder, _subcategory);
         NSString *destination = [wq_patch_root() stringByAppendingPathComponent:folder.lastPathComponent];
         NSUInteger suffix = 2;
         while ([NSFileManager.defaultManager fileExistsAtPath:destination]) {
@@ -1045,8 +1125,11 @@ typedef NS_ENUM(NSInteger, WQPatchPickerMode) { WQPatchPickerDM, WQPatchPicker31
         BOOL needsPassword = NO;
         NSDictionary *package = wq_patch_3105_decode(data, nil, &decodeError, &needsPassword);
         if (!package) { wq_alert(self, WQVerbatim(@"Import 3105 Patch"), WQVerbatim(decodeError ?: @"Could not read the package.")); return; }
+        NSMutableDictionary *categorizedPackage = [package mutableCopy];
+        if (![categorizedPackage[@"subcategory"] isKindOfClass:NSString.class])
+            categorizedPackage[@"subcategory"] = _subcategory;
         NSString *installError = nil;
-        NSArray *created = wq_patch_3105_install(package, &installError);
+        NSArray *created = wq_patch_3105_install(categorizedPackage, &installError);
         if (!created) { wq_alert(self, WQVerbatim(@"Import 3105 Patch"), WQVerbatim(installError ?: @"Could not install the patch.")); return; }
         [self reload];
         wq_alert(self, WQVerbatim(@"3105 Patch Imported"), WQVerbatim([created componentsJoinedByString:@"\n"]));
@@ -1192,11 +1275,12 @@ typedef NS_ENUM(NSInteger, WQPatchPickerMode) { WQPatchPickerDM, WQPatchPicker31
 
 - (void)syncServerPackages
 {
-    if (_serverSyncInFlight) return;
+    if (_serverSyncInFlight || gWQPatchServerSyncInFlight) return;
     NSString *token = wq_auth_access_token();
     NSURL *url = wq_auth_api_endpoint(@"api/v1/packages");
     if (!token.length || !url) return;
     _serverSyncInFlight = YES;
+    gWQPatchServerSyncInFlight = YES;
 
     NSMutableURLRequest *request = [NSMutableURLRequest requestWithURL:url];
     request.HTTPMethod = @"GET";
@@ -1210,6 +1294,7 @@ typedef NS_ENUM(NSInteger, WQPatchPickerMode) { WQPatchPickerDM, WQPatchPicker31
         NSArray *packages = [json isKindOfClass:NSDictionary.class] ? json[@"packages"] : nil;
         if (error || http.statusCode < 200 || http.statusCode >= 300 || ![packages isKindOfClass:NSArray.class]) {
             dispatch_async(dispatch_get_main_queue(), ^{
+                gWQPatchServerSyncInFlight = NO;
                 WQPatchViewController *strongSelf = weakSelf;
                 if (strongSelf) strongSelf->_serverSyncInFlight = NO;
             });
@@ -1242,7 +1327,7 @@ typedef NS_ENUM(NSInteger, WQPatchPickerMode) { WQPatchPickerDM, WQPatchPicker31
                 : [NSSet setWithArray:[NSUserDefaults.standardUserDefaults stringArrayForKey:@"WQServerImportedPackages"] ?: @[]];
             dispatch_async(dispatch_get_main_queue(), ^{
                 WQPatchViewController *strongSelf = weakSelf;
-                if (!strongSelf) return;
+                if (!strongSelf) { gWQPatchServerSyncInFlight = NO; return; }
                 NSMutableArray<NSDictionary *> *pending = [NSMutableArray new];
                 for (NSDictionary *item in serverPackages) {
                     NSString *packageID = [item[@"id"] isKindOfClass:NSString.class] ? item[@"id"] : nil;
@@ -1258,7 +1343,9 @@ typedef NS_ENUM(NSInteger, WQPatchPickerMode) { WQPatchPickerDM, WQPatchPicker31
 {
     if (index >= packages.count) {
         _serverSyncInFlight = NO;
+        gWQPatchServerSyncInFlight = NO;
         [self reload];
+        [NSNotificationCenter.defaultCenter postNotificationName:kWQPatchCatalogChangedNotification object:self];
         return;
     }
 
@@ -1293,6 +1380,7 @@ typedef NS_ENUM(NSInteger, WQPatchPickerMode) { WQPatchPickerDM, WQPatchPicker31
             dispatch_async(dispatch_get_main_queue(), ^{
                 WQPatchViewController *strongSelf = weakSelf;
                 if (strongSelf) [strongSelf syncServerPackages:packages index:index + 1];
+                else gWQPatchServerSyncInFlight = NO;
             });
             return;
         }
@@ -1305,6 +1393,7 @@ typedef NS_ENUM(NSInteger, WQPatchPickerMode) { WQPatchPickerDM, WQPatchPicker31
             dispatch_async(dispatch_get_main_queue(), ^{
                 WQPatchViewController *strongSelf = weakSelf;
                 if (strongSelf) [strongSelf syncServerPackages:packages index:index + 1];
+                else gWQPatchServerSyncInFlight = NO;
             });
             return;
         }
@@ -1319,6 +1408,7 @@ typedef NS_ENUM(NSInteger, WQPatchPickerMode) { WQPatchPickerDM, WQPatchPicker31
                     NSMutableDictionary *patch = [wq_patch_read(folder, NULL) mutableCopy];
                     if (patch) {
                         patch[@"name"] = packageName.length ? packageName : patch[@"name"];
+                        patch[@"subcategory"] = wq_patch_subcategory(item[@"subcategory"]);
                         patch[@"serverPackageID"] = packageID;
                         NSData *json = [NSJSONSerialization dataWithJSONObject:patch options:NSJSONWritingPrettyPrinted error:nil];
                         if (json) [json writeToFile:[folder stringByAppendingPathComponent:@"patch.json"] atomically:YES];
@@ -1341,6 +1431,7 @@ typedef NS_ENUM(NSInteger, WQPatchPickerMode) { WQPatchPickerDM, WQPatchPicker31
                     if ([item[@"name"] isKindOfClass:NSString.class] && [item[@"name"] length]) {
                         namedPackage[@"name"] = item[@"name"];
                     }
+                    namedPackage[@"subcategory"] = wq_patch_subcategory(item[@"subcategory"]);
                     namedPackage[@"serverPackageID"] = packageID;
                     NSString *installError = nil;
                     NSArray<NSString *> *created = wq_patch_3105_install(namedPackage, &installError);
@@ -1349,7 +1440,7 @@ typedef NS_ENUM(NSInteger, WQPatchPickerMode) { WQPatchPickerDM, WQPatchPicker31
             }
             dispatch_async(dispatch_get_main_queue(), ^{
                 WQPatchViewController *strongSelf = weakSelf;
-                if (!strongSelf) return;
+                if (!strongSelf) { gWQPatchServerSyncInFlight = NO; return; }
                 if (success) {
                     NSMutableSet *imported = [NSMutableSet setWithArray:[NSUserDefaults.standardUserDefaults stringArrayForKey:@"WQServerImportedPackages"] ?: @[]];
                     [imported addObject:packageID];
