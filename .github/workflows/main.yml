@@ -6,7 +6,7 @@ on:
       auth_profile_id:
         description: ID del perfil activo en el servidor; BAIJ STORE usa baij-store
         required: true
-        default: baij-store
+        default: jesus
         type: string
       entitlement_profile:
         description: Perfil de firmas disponible para hotd0g
