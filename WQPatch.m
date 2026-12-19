@@ -928,7 +928,7 @@ typedef NS_ENUM(NSInteger, WQPatchPickerMode) { WQPatchPickerDM, WQPatchPicker31
 
 - (UIView *)patchesHeaderView
 {
-    UIView *header = [[UIView alloc] initWithFrame:CGRectMake(0, 0, CGRectGetWidth(self.tableView.bounds), 444)];
+    UIView *header = [[UIView alloc] initWithFrame:CGRectMake(0, 0, CGRectGetWidth(self.tableView.bounds), 1)];
     UIStackView *content = [[UIStackView alloc] initWithFrame:CGRectZero];
     content.translatesAutoresizingMaskIntoConstraints = NO;
     content.axis = UILayoutConstraintAxisVertical;
@@ -943,6 +943,9 @@ typedef NS_ENUM(NSInteger, WQPatchPickerMode) { WQPatchPickerDM, WQPatchPicker31
     UIView *bannerFrame = [UIView new];
     bannerFrame.translatesAutoresizingMaskIntoConstraints = NO;
     bannerFrame.clipsToBounds = YES;
+    bannerFrame.layer.cornerRadius = 22;
+    bannerFrame.layer.borderWidth = 1.2;
+    bannerFrame.layer.borderColor = [UIColor colorWithRed:0.10 green:0.79 blue:0.92 alpha:0.82].CGColor;
     [bannerFrame addSubview:gifBanner];
     [NSLayoutConstraint activateConstraints:@[
         [bannerFrame.heightAnchor constraintEqualToConstant:220],
@@ -1232,7 +1235,6 @@ typedef NS_ENUM(NSInteger, WQPatchPickerMode) { WQPatchPickerDM, WQPatchPicker31
         [content.topAnchor constraintEqualToAnchor:header.topAnchor constant:8],
         [content.leadingAnchor constraintEqualToAnchor:header.leadingAnchor],
         [content.trailingAnchor constraintEqualToAnchor:header.trailingAnchor],
-        [content.bottomAnchor constraintEqualToAnchor:header.bottomAnchor],
     ]];
     return header;
 }
@@ -1267,9 +1269,18 @@ typedef NS_ENUM(NSInteger, WQPatchPickerMode) { WQPatchPickerDM, WQPatchPicker31
     }
     UIView *header = self.tableView.tableHeaderView;
     CGFloat width = CGRectGetWidth(self.tableView.bounds);
-    if (!header || width <= 0 || fabs(CGRectGetWidth(header.frame) - width) < 0.5) return;
+    if (!header || width <= 0) return;
     header.frame = CGRectMake(0, 0, width, CGRectGetHeight(header.frame));
-    self.tableView.tableHeaderView = header;
+    [header setNeedsLayout];
+    [header layoutIfNeeded];
+    CGSize fittingSize = [header systemLayoutSizeFittingSize:CGSizeMake(width, 0)
+        withHorizontalFittingPriority:UILayoutPriorityRequired
+        verticalFittingPriority:UILayoutPriorityFittingSizeLevel];
+    CGFloat fittingHeight = ceil(fittingSize.height);
+    if (fittingHeight > 0 && fabs(CGRectGetHeight(header.frame) - fittingHeight) > 0.5) {
+        header.frame = CGRectMake(0, 0, width, fittingHeight);
+        self.tableView.tableHeaderView = header;
+    }
 }
 
 - (void)viewWillAppear:(BOOL)animated
@@ -1431,7 +1442,7 @@ typedef NS_ENUM(NSInteger, WQPatchPickerMode) { WQPatchPickerDM, WQPatchPicker31
     shade.userInteractionEnabled = NO;
     [card addSubview:shade];
     [NSLayoutConstraint activateConstraints:@[
-        [background.leadingAnchor constraintEqualToAnchor:card.leadingAnchor],
+        [background.widthAnchor constraintEqualToAnchor:card.widthAnchor multiplier:0.62],
         [background.trailingAnchor constraintEqualToAnchor:card.trailingAnchor],
         [background.topAnchor constraintEqualToAnchor:card.topAnchor],
         [background.bottomAnchor constraintEqualToAnchor:card.bottomAnchor],
@@ -1446,8 +1457,12 @@ typedef NS_ENUM(NSInteger, WQPatchPickerMode) { WQPatchPickerDM, WQPatchPicker31
     targetIcon.translatesAutoresizingMaskIntoConstraints = NO;
     targetIcon.contentMode = UIViewContentModeScaleAspectFit;
     targetIcon.tintColor = [UIColor colorWithRed:0.10 green:0.79 blue:0.92 alpha:1.0];
+    targetIcon.backgroundColor = [UIColor colorWithRed:0.02 green:0.16 blue:0.20 alpha:0.88];
+    targetIcon.layer.cornerRadius = 11;
+    targetIcon.layer.borderWidth = 1;
+    targetIcon.layer.borderColor = [UIColor colorWithRed:0.10 green:0.79 blue:0.92 alpha:0.7].CGColor;
     [NSLayoutConstraint activateConstraints:@[
-        [targetIcon.widthAnchor constraintEqualToConstant:22], [targetIcon.heightAnchor constraintEqualToConstant:22],
+        [targetIcon.widthAnchor constraintEqualToConstant:42], [targetIcon.heightAnchor constraintEqualToConstant:42],
     ]];
 
     UILabel *state = [UILabel new];
@@ -1481,7 +1496,12 @@ typedef NS_ENUM(NSInteger, WQPatchPickerMode) { WQPatchPickerDM, WQPatchPicker31
     name.textColor = UIColor.whiteColor;
     name.font = [UIFont systemFontOfSize:18 weight:UIFontWeightBold];
     name.adjustsFontForContentSizeCategory = YES;
-    name.numberOfLines = 1;
+        name.numberOfLines = 2;
+        UIStackView *details = [[UIStackView alloc] initWithArrangedSubviews:@[name, bundle, files]];
+        details.axis = UILayoutConstraintAxisVertical;
+        details.alignment = UIStackViewAlignmentFill;
+        details.spacing = 6;
+        UIView *topSpacer = [UIView new];
     name.lineBreakMode = NSLineBreakByTruncatingTail;
     name.adjustsFontSizeToFitWidth = YES;
     name.minimumScaleFactor = 0.78;
@@ -1508,10 +1528,13 @@ typedef NS_ENUM(NSInteger, WQPatchPickerMode) { WQPatchPickerDM, WQPatchPicker31
     topRow.alignment = UIStackViewAlignmentCenter;
     topRow.spacing = 8;
     UIStackView *content = [[UIStackView alloc] initWithArrangedSubviews:@[topRow, name, bundle, files]];
+    UIStackView *content = [[UIStackView alloc] initWithArrangedSubviews:@[topRow, details]];
     content.translatesAutoresizingMaskIntoConstraints = NO;
     content.axis = UILayoutConstraintAxisVertical;
-    content.alignment = UIStackViewAlignmentFill;
+    content.alignment = UIStackViewAlignmentLeading;
     content.spacing = 7;
+    [topRow.widthAnchor constraintEqualToAnchor:content.widthAnchor].active = YES;
+    [details.widthAnchor constraintEqualToAnchor:content.widthAnchor multiplier:0.68].active = YES;
     [card addSubview:content];
     [NSLayoutConstraint activateConstraints:@[
         [content.leadingAnchor constraintEqualToAnchor:card.leadingAnchor constant:18],
