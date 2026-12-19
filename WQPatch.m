@@ -788,6 +788,7 @@ typedef NS_ENUM(NSInteger, WQPatchPickerMode) { WQPatchPickerDM, WQPatchPicker31
     NSArray<NSDictionary *> *_patches;
     NSString *_subcategory;
     UIImageView *_bannerView;
+    UIStackView *_headerContentView;
     UIImage *_cardBackgroundImage;
     WQPatchPickerMode _pickerMode;
     BOOL _serverSyncInFlight;
@@ -931,6 +932,7 @@ typedef NS_ENUM(NSInteger, WQPatchPickerMode) { WQPatchPickerDM, WQPatchPicker31
     UIView *header = [[UIView alloc] initWithFrame:CGRectMake(0, 0, CGRectGetWidth(self.tableView.bounds), 1)];
     UIStackView *content = [[UIStackView alloc] initWithFrame:CGRectZero];
     content.translatesAutoresizingMaskIntoConstraints = NO;
+    _headerContentView = content;
     content.axis = UILayoutConstraintAxisVertical;
     content.spacing = 14;
     [header addSubview:content];
@@ -1268,15 +1270,18 @@ typedef NS_ENUM(NSInteger, WQPatchPickerMode) { WQPatchPickerDM, WQPatchPicker31
             self.tableView.contentOffset = CGPointMake(self.tableView.contentOffset.x, -bannerTopInset);
     }
     UIView *header = self.tableView.tableHeaderView;
+    UIView *header = self.tableView.tableHeaderView;
+    UIStackView *headerContent = _headerContentView;
     CGFloat width = CGRectGetWidth(self.tableView.bounds);
-    if (!header || width <= 0) return;
+    if (!header || !headerContent || width <= 0) return;
     header.frame = CGRectMake(0, 0, width, CGRectGetHeight(header.frame));
     [header setNeedsLayout];
     [header layoutIfNeeded];
-    CGSize fittingSize = [header systemLayoutSizeFittingSize:CGSizeMake(width, 0)
+    [headerContent setNeedsLayout];
+    CGSize fittingSize = [headerContent systemLayoutSizeFittingSize:CGSizeMake(width, 0)
         withHorizontalFittingPriority:UILayoutPriorityRequired
         verticalFittingPriority:UILayoutPriorityFittingSizeLevel];
-    CGFloat fittingHeight = ceil(fittingSize.height);
+    CGFloat fittingHeight = ceil(fittingSize.height + 8.0);
     if (fittingHeight > 0 && fabs(CGRectGetHeight(header.frame) - fittingHeight) > 0.5) {
         header.frame = CGRectMake(0, 0, width, fittingHeight);
         self.tableView.tableHeaderView = header;

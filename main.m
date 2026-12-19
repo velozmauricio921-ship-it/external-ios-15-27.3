@@ -8455,7 +8455,7 @@ static void wq_setup_hotdog_carrier(UIViewController *host, UIView *source, void
 @interface WQPrismTabController : UITabBarController <UITabBarControllerDelegate>
 @end
 
-static UIImage *wq_rifle_tab_icon(void)
+static UIImage *wq_ak47_tab_icon(void)
 {
     UIGraphicsImageRenderer *renderer = [[UIGraphicsImageRenderer alloc] initWithSize:CGSizeMake(32, 32)];
     UIImage *image = [renderer imageWithActions:^(UIGraphicsImageRendererContext *context) {
@@ -8482,11 +8482,12 @@ static UIImage *wq_rifle_tab_icon(void)
         [rifle fill];
 
         UIBezierPath *magazine = [UIBezierPath bezierPath];
-        [magazine moveToPoint:CGPointMake(19, 16)];
-        [magazine addLineToPoint:CGPointMake(23, 16)];
-        [magazine addLineToPoint:CGPointMake(25, 23)];
-        [magazine addLineToPoint:CGPointMake(22, 25)];
-        [magazine addLineToPoint:CGPointMake(18, 24)];
+        [magazine moveToPoint:CGPointMake(18, 16)];
+        [magazine addLineToPoint:CGPointMake(21, 16)];
+        [magazine addCurveToPoint:CGPointMake(24, 22) controlPoint1:CGPointMake(22, 17) controlPoint2:CGPointMake(23, 20)];
+        [magazine addCurveToPoint:CGPointMake(22, 26) controlPoint1:CGPointMake(26, 24) controlPoint2:CGPointMake(24, 27)];
+        [magazine addCurveToPoint:CGPointMake(18, 23) controlPoint1:CGPointMake(20, 25) controlPoint2:CGPointMake(19, 24)];
+        [magazine addLineToPoint:CGPointMake(17, 18)];
         [magazine closePath];
         [magazine fill];
 
@@ -8521,7 +8522,7 @@ static UIImage *wq_rifle_tab_icon(void)
     homeNav.tabBarItem = [[UITabBarItem alloc] initWithTitle:WQLocalizedNullable(@"Home")
         image:[UIImage systemImageNamed:@"doc.text"] tag:4];
     holosNav.tabBarItem = [[UITabBarItem alloc] initWithTitle:WQLocalizedNullable(@"Holos")
-        image:wq_rifle_tab_icon() tag:1];
+        image:wq_ak47_tab_icon() tag:1];
     cleanNav.tabBarItem = [[UITabBarItem alloc] initWithTitle:WQLocalizedNullable(@"Clean")
         image:[UIImage systemImageNamed:@"sparkles"] tag:2];
     texturasNav.tabBarItem = [[UITabBarItem alloc] initWithTitle:@"Texturas"
@@ -8557,7 +8558,7 @@ static UIImage *wq_rifle_tab_icon(void)
 {
     [super viewDidAppear:animated];
     if (self.viewControllers.count > 2) {
-        WQNavigationController *cleanNav = self.viewControllers[2];
+        WQNavigationController *cleanNav = self.viewControllers[3];
         cleanNav.tabBarItem.title = WQLocalizedNullable(@"Clean");
     }
 }
