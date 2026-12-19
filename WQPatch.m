@@ -769,10 +769,12 @@ typedef NS_ENUM(NSInteger, WQPatchPickerMode) { WQPatchPickerDM, WQPatchPicker31
     UIAction *dm = [UIAction actionWithTitle:@"Import DM" image:[UIImage systemImageNamed:@"arrow.down.doc.fill"] identifier:nil handler:^(UIAction *__unused a) { [weakSelf importDM]; }];
     UIAction *p3105 = [UIAction actionWithTitle:@"Import 3105" image:[UIImage systemImageNamed:@"square.and.arrow.down.on.square"] identifier:nil handler:^(UIAction *__unused a) { [weakSelf import3105]; }];
     UIAction *create = [UIAction actionWithTitle:@"Create Patch" image:[UIImage systemImageNamed:@"plus.app.fill"] identifier:nil handler:^(UIAction *__unused a) {
-        WQPatchFormViewController *form = [[WQPatchFormViewController alloc] initWithSubcategory:weakSelf->_subcategory];
+        WQPatchViewController *strongSelf = weakSelf;
+        if (!strongSelf) return;
+        WQPatchFormViewController *form = [[WQPatchFormViewController alloc] initWithSubcategory:strongSelf->_subcategory];
         UINavigationController *nav = [[UINavigationController alloc] initWithRootViewController:form];
         nav.modalPresentationStyle = UIModalPresentationFormSheet;
-        [weakSelf presentViewController:nav animated:YES completion:nil];
+        [strongSelf presentViewController:nav animated:YES completion:nil];
     }];
     _addMenu = [UIMenu menuWithChildren:@[dm, p3105, create]];
     self.tableView.tableHeaderView = [self patchesHeaderView];
