@@ -1270,7 +1270,6 @@ typedef NS_ENUM(NSInteger, WQPatchPickerMode) { WQPatchPickerDM, WQPatchPicker31
             self.tableView.contentOffset = CGPointMake(self.tableView.contentOffset.x, -bannerTopInset);
     }
     UIView *header = self.tableView.tableHeaderView;
-    UIView *header = self.tableView.tableHeaderView;
     UIStackView *headerContent = _headerContentView;
     CGFloat width = CGRectGetWidth(self.tableView.bounds);
     if (!header || !headerContent || width <= 0) return;
