@@ -8455,6 +8455,52 @@ static void wq_setup_hotdog_carrier(UIViewController *host, UIView *source, void
 @interface WQPrismTabController : UITabBarController <UITabBarControllerDelegate>
 @end
 
+static UIImage *wq_rifle_tab_icon(void)
+{
+    UIGraphicsImageRenderer *renderer = [[UIGraphicsImageRenderer alloc] initWithSize:CGSizeMake(32, 32)];
+    UIImage *image = [renderer imageWithActions:^(UIGraphicsImageRendererContext *context) {
+        (void)context;
+        UIBezierPath *rifle = [UIBezierPath bezierPath];
+        [rifle moveToPoint:CGPointMake(2, 11)];
+        [rifle addLineToPoint:CGPointMake(10, 12)];
+        [rifle addLineToPoint:CGPointMake(12, 10)];
+        [rifle addLineToPoint:CGPointMake(22, 10)];
+        [rifle addLineToPoint:CGPointMake(23, 12)];
+        [rifle addLineToPoint:CGPointMake(29, 12)];
+        [rifle addLineToPoint:CGPointMake(29, 14)];
+        [rifle addLineToPoint:CGPointMake(22, 14)];
+        [rifle addLineToPoint:CGPointMake(22, 17)];
+        [rifle addLineToPoint:CGPointMake(19, 17)];
+        [rifle addLineToPoint:CGPointMake(18, 24)];
+        [rifle addLineToPoint:CGPointMake(15, 24)];
+        [rifle addLineToPoint:CGPointMake(15, 17)];
+        [rifle addLineToPoint:CGPointMake(11, 17)];
+        [rifle addLineToPoint:CGPointMake(10, 14)];
+        [rifle addLineToPoint:CGPointMake(2, 14)];
+        [rifle closePath];
+        [[UIColor blackColor] setFill];
+        [rifle fill];
+
+        UIBezierPath *magazine = [UIBezierPath bezierPath];
+        [magazine moveToPoint:CGPointMake(19, 16)];
+        [magazine addLineToPoint:CGPointMake(23, 16)];
+        [magazine addLineToPoint:CGPointMake(25, 23)];
+        [magazine addLineToPoint:CGPointMake(22, 25)];
+        [magazine addLineToPoint:CGPointMake(18, 24)];
+        [magazine closePath];
+        [magazine fill];
+
+        UIBezierPath *sight = [UIBezierPath bezierPath];
+        [sight moveToPoint:CGPointMake(14, 10)];
+        [sight addLineToPoint:CGPointMake(14, 8)];
+        [sight addLineToPoint:CGPointMake(18, 8)];
+        [sight addLineToPoint:CGPointMake(18, 10)];
+        [sight closePath];
+        [sight fill];
+    }];
+    return [image imageWithRenderingMode:UIImageRenderingModeAlwaysTemplate];
+}
+
 @implementation WQPrismTabController
 
 - (void)viewDidLoad
@@ -8475,15 +8521,15 @@ static void wq_setup_hotdog_carrier(UIViewController *host, UIView *source, void
     homeNav.tabBarItem = [[UITabBarItem alloc] initWithTitle:WQLocalizedNullable(@"Home")
         image:[UIImage systemImageNamed:@"doc.text"] tag:4];
     holosNav.tabBarItem = [[UITabBarItem alloc] initWithTitle:WQLocalizedNullable(@"Holos")
-        image:[UIImage systemImageNamed:@"viewfinder"] tag:1];
+        image:wq_rifle_tab_icon() tag:1];
     cleanNav.tabBarItem = [[UITabBarItem alloc] initWithTitle:WQLocalizedNullable(@"Clean")
         image:[UIImage systemImageNamed:@"sparkles"] tag:2];
     texturasNav.tabBarItem = [[UITabBarItem alloc] initWithTitle:WQLocalizedNullable(@"Texturas")
-        image:[UIImage systemImageNamed:@"square.grid.3x3.fill"] tag:3];
+        image:[UIImage systemImageNamed:@"person.fill"] tag:3];
     aimNav.tabBarItem = [[UITabBarItem alloc] initWithTitle:@"External"
         image:[UIImage systemImageNamed:@"scope"] tag:0];
 
-    self.viewControllers = @[aimNav, holosNav, cleanNav, texturasNav, homeNav];
+    self.viewControllers = @[aimNav, holosNav, texturasNav, cleanNav, homeNav];
     self.selectedIndex = 0;
     self.delegate = self;
     self.tabBar.tintColor = wq_theme_accent();

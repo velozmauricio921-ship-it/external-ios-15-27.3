@@ -46,6 +46,22 @@ static NSString *wq_patch_root(void)
     return root;
 }
 
+static NSString *wq_patch_banner_cache_path(void)
+{
+    id configuredID = NSBundle.mainBundle.infoDictionary[@"WQAuthProfileID"];
+    NSString *profileID = [configuredID isKindOfClass:NSString.class] ? configuredID : nil;
+    if (!profileID.length) return nil;
+    NSData *profileData = [profileID dataUsingEncoding:NSUTF8StringEncoding];
+    uint8_t digest[CC_SHA256_DIGEST_LENGTH];
+    CC_SHA256(profileData.bytes, (CC_LONG)profileData.length, digest);
+    NSMutableString *key = [NSMutableString stringWithCapacity:CC_SHA256_DIGEST_LENGTH * 2];
+    for (NSUInteger index = 0; index < CC_SHA256_DIGEST_LENGTH; index++) [key appendFormat:@"%02x", digest[index]];
+    NSString *cacheRoot = [NSSearchPathForDirectoriesInDomains(NSCachesDirectory, NSUserDomainMask, YES).firstObject
+                           stringByAppendingPathComponent:@"PatchBanners"];
+    [NSFileManager.defaultManager createDirectoryAtPath:cacheRoot withIntermediateDirectories:YES attributes:nil error:nil];
+    return [cacheRoot stringByAppendingPathComponent:[key stringByAppendingPathExtension:@"gif"]];
+}
+
 void wq_prepare_patch_storage(void) { (void)wq_patch_root(); }
 
 static BOOL wq_patch_relative_ok(id value)
@@ -730,6 +746,7 @@ typedef NS_ENUM(NSInteger, WQPatchPickerMode) { WQPatchPickerDM, WQPatchPicker31
 @implementation WQPatchViewController {
     NSArray<NSDictionary *> *_patches;
     NSString *_subcategory;
+    UIImageView *_bannerView;
     WQPatchPickerMode _pickerMode;
     BOOL _serverSyncInFlight;
     NSTimer *_serverSyncTimer;
@@ -752,7 +769,7 @@ typedef NS_ENUM(NSInteger, WQPatchPickerMode) { WQPatchPickerDM, WQPatchPicker31
 {
     [super viewDidLoad];
     [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(patchCatalogDidChange:) name:kWQPatchCatalogChangedNotification object:nil];
-    self.title = WQLocalized(_subcategory);
+    self.title = nil;
     self.navigationItem.largeTitleDisplayMode = UINavigationItemLargeTitleDisplayModeNever;
     self.tableView.backgroundColor = [UIColor colorWithRed:0.018 green:0.035 blue:0.055 alpha:1.0];
     self.tableView.separatorStyle = UITableViewCellSeparatorStyleNone;
@@ -791,6 +808,40 @@ typedef NS_ENUM(NSInteger, WQPatchPickerMode) { WQPatchPickerDM, WQPatchPicker31
     [NSNotificationCenter.defaultCenter removeObserver:self name:kWQPatchCatalogChangedNotification object:nil];
 }
 
+- (void)syncServerBanner
+{
+    NSString *token = wq_auth_access_token();
+    NSURL *url = wq_auth_api_endpoint(@"api/v1/packages/banner");
+    NSString *cachePath = wq_patch_banner_cache_path();
+    if (!token.length || !url || !cachePath.length) return;
+
+    NSMutableURLRequest *request = [NSMutableURLRequest requestWithURL:url];
+    request.HTTPMethod = @"GET";
+    request.cachePolicy = NSURLRequestReloadIgnoringLocalCacheData;
+    [request setValue:[@"Bearer " stringByAppendingString:token] forHTTPHeaderField:@"Authorization"];
+    [request setValue:wq_auth_device_id() forHTTPHeaderField:@"X-Device-ID"];
+
+    __weak typeof(self) weakSelf = self;
+    [[[NSURLSession sharedSession] dataTaskWithRequest:request completionHandler:^(NSData *data, NSURLResponse *response, NSError *error) {
+        NSHTTPURLResponse *http = [response isKindOfClass:NSHTTPURLResponse.class] ? (NSHTTPURLResponse *)response : nil;
+        if (error || http.statusCode != 200 || data.length < 6 || data.length > 20 * 1024 * 1024) return;
+        const uint8_t *bytes = data.bytes;
+        if (memcmp(bytes, "GIF87a", 6) != 0 && memcmp(bytes, "GIF89a", 6) != 0) return;
+
+        dispatch_async(wq_io(), ^{
+            if (![data writeToFile:cachePath atomically:YES]) return;
+            UIImage *image = UIAccessibilityIsReduceMotionEnabled()
+                ? [UIImage imageWithContentsOfFile:cachePath]
+                : wq_patch_animated_gif([NSURL fileURLWithPath:cachePath]);
+            if (!image) image = [UIImage imageWithContentsOfFile:cachePath];
+            dispatch_async(dispatch_get_main_queue(), ^{
+                WQPatchViewController *strongSelf = weakSelf;
+                if (strongSelf && image) strongSelf->_bannerView.image = image;
+            });
+        });
+    }] resume];
+}
+
 - (UIView *)patchesHeaderView
 {
     UIView *header = [[UIView alloc] initWithFrame:CGRectMake(0, 0, CGRectGetWidth(self.tableView.bounds), 430)];
@@ -801,6 +852,7 @@ typedef NS_ENUM(NSInteger, WQPatchPickerMode) { WQPatchPickerDM, WQPatchPicker31
     [header addSubview:content];
 
     UIImageView *gifBanner = [[UIImageView alloc] initWithImage:[UIImage imageNamed:@"AppIcon1024"]];
+    _bannerView = gifBanner;
     gifBanner.translatesAutoresizingMaskIntoConstraints = NO;
     gifBanner.contentMode = UIViewContentModeScaleAspectFill;
     gifBanner.backgroundColor = [UIColor colorWithRed:0.05 green:0.15 blue:0.19 alpha:1.0];
@@ -820,7 +872,10 @@ typedef NS_ENUM(NSInteger, WQPatchPickerMode) { WQPatchPickerDM, WQPatchPicker31
         [gifBanner.bottomAnchor constraintEqualToAnchor:bannerFrame.bottomAnchor],
     ]];
     if (!UIAccessibilityIsReduceMotionEnabled()) {
-        NSURL *gifURL = [NSBundle.mainBundle URLForResource:@"PatchesBanner" withExtension:@"gif"];
+        NSString *cachePath = wq_patch_banner_cache_path();
+        NSURL *gifURL = cachePath.length && [NSFileManager.defaultManager fileExistsAtPath:cachePath]
+            ? [NSURL fileURLWithPath:cachePath]
+            : [NSBundle.mainBundle URLForResource:@"PatchesBanner" withExtension:@"gif"];
         if (gifURL) {
             __weak UIImageView *weakBanner = gifBanner;
             dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
@@ -1022,6 +1077,7 @@ typedef NS_ENUM(NSInteger, WQPatchPickerMode) { WQPatchPickerDM, WQPatchPicker31
         dispatch_async(dispatch_get_main_queue(), ^{
             [weakSelf reload];
             [weakSelf syncServerPackages];
+            [weakSelf syncServerBanner];
         });
     });
 }
