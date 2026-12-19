@@ -1502,10 +1502,9 @@ typedef NS_ENUM(NSInteger, WQPatchPickerMode) { WQPatchPickerDM, WQPatchPicker31
     card.layer.borderColor = [UIColor colorWithRed:0.10 green:0.79 blue:0.92 alpha:0.82].CGColor;
     card.clipsToBounds = YES;
 
-    UIImage *backgroundImage = _cardBackgroundImage;
-        NSString *packageImagePath = wq_patch_server_image_cache_path(patch[@"serverPackageID"], patch[@"serverImageExtension"]);
-        UIImage *packageImage = packageImagePath.length ? [UIImage imageWithContentsOfFile:packageImagePath] : nil;
-        UIImage *backgroundImage = packageImage ?: _cardBackgroundImage;
+    NSString *packageImagePath = wq_patch_server_image_cache_path(patch[@"serverPackageID"], patch[@"serverImageExtension"]);
+    UIImage *packageImage = packageImagePath.length ? [UIImage imageWithContentsOfFile:packageImagePath] : nil;
+    UIImage *backgroundImage = packageImage ?: _cardBackgroundImage;
     if (UIAccessibilityIsReduceMotionEnabled() && backgroundImage.images.count)
         backgroundImage = backgroundImage.images.firstObject;
     UIImageView *background = [[UIImageView alloc] initWithImage:backgroundImage];
