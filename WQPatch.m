@@ -1496,12 +1496,7 @@ typedef NS_ENUM(NSInteger, WQPatchPickerMode) { WQPatchPickerDM, WQPatchPicker31
     name.textColor = UIColor.whiteColor;
     name.font = [UIFont systemFontOfSize:18 weight:UIFontWeightBold];
     name.adjustsFontForContentSizeCategory = YES;
-        name.numberOfLines = 2;
-        UIStackView *details = [[UIStackView alloc] initWithArrangedSubviews:@[name, bundle, files]];
-        details.axis = UILayoutConstraintAxisVertical;
-        details.alignment = UIStackViewAlignmentFill;
-        details.spacing = 6;
-        UIView *topSpacer = [UIView new];
+    name.numberOfLines = 2;
     name.lineBreakMode = NSLineBreakByTruncatingTail;
     name.adjustsFontSizeToFitWidth = YES;
     name.minimumScaleFactor = 0.78;
@@ -1522,12 +1517,15 @@ typedef NS_ENUM(NSInteger, WQPatchPickerMode) { WQPatchPickerDM, WQPatchPicker31
     files.font = [UIFont systemFontOfSize:11 weight:UIFontWeightSemibold];
     files.numberOfLines = 1;
 
+    UIStackView *details = [[UIStackView alloc] initWithArrangedSubviews:@[name, bundle, files]];
+    details.axis = UILayoutConstraintAxisVertical;
+    details.alignment = UIStackViewAlignmentFill;
+    details.spacing = 6;
     UIView *topSpacer = [UIView new];
     UIStackView *topRow = [[UIStackView alloc] initWithArrangedSubviews:@[targetIcon, topSpacer, control]];
     topRow.axis = UILayoutConstraintAxisHorizontal;
     topRow.alignment = UIStackViewAlignmentCenter;
     topRow.spacing = 8;
-    UIStackView *content = [[UIStackView alloc] initWithArrangedSubviews:@[topRow, name, bundle, files]];
     UIStackView *content = [[UIStackView alloc] initWithArrangedSubviews:@[topRow, details]];
     content.translatesAutoresizingMaskIntoConstraints = NO;
     content.axis = UILayoutConstraintAxisVertical;
