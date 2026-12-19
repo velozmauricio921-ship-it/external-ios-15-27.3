@@ -38,6 +38,20 @@ static UIImage *wq_patch_animated_gif(NSURL *url)
     return frames.count > 1 ? [UIImage animatedImageWithImages:frames duration:duration] : nil;
 }
 
+static UIImage *wq_patch_card_background(void)
+{
+    static UIImage *background;
+    static dispatch_once_t onceToken;
+    dispatch_once(&onceToken, ^{
+        NSURL *url = [NSBundle.mainBundle URLForResource:@"PatchCardBackground" withExtension:@"gif"];
+        if (url) {
+            background = wq_patch_animated_gif(url);
+            if (!background) background = [UIImage imageWithData:[NSData dataWithContentsOfURL:url]];
+        }
+    });
+    return background;
+}
+
 static NSString *wq_patch_root(void)
 {
     NSString *library = NSSearchPathForDirectoriesInDomains(NSLibraryDirectory, NSUserDomainMask, YES).firstObject;
@@ -343,6 +357,27 @@ static NSSet<NSString *> *wq_patch_reconcile_server_packages(NSArray<NSDictionar
         metadata[@"serverPackageID"] = packageID;
         NSData *updated = [NSJSONSerialization dataWithJSONObject:metadata options:NSJSONWritingPrettyPrinted | NSJSONWritingWithoutEscapingSlashes error:nil];
         if (updated) [updated writeToFile:[[candidate[@"path"] stringByAppendingPathComponent:@"patch.json"] stringByStandardizingPath] atomically:YES];
+    }
+
+    for (NSDictionary *item in serverPackages) {
+        NSString *packageID = [item[@"id"] isKindOfClass:NSString.class] ? item[@"id"] : nil;
+        if (!packageID.length) continue;
+        NSString *subcategory = wq_patch_subcategory(item[@"subcategory"]);
+        for (NSString *name in names) {
+            if ([name hasPrefix:@"."]) continue;
+            NSString *folder = [root stringByAppendingPathComponent:name];
+            BOOL isDirectory = NO;
+            if (![fm fileExistsAtPath:folder isDirectory:&isDirectory] || !isDirectory) continue;
+            NSString *metadataPath = [folder stringByAppendingPathComponent:@"patch.json"];
+            NSData *metadataData = [NSData dataWithContentsOfFile:metadataPath];
+            id metadataObject = metadataData ? [NSJSONSerialization JSONObjectWithData:metadataData options:NSJSONReadingMutableContainers error:nil] : nil;
+            if (![metadataObject isKindOfClass:NSDictionary.class] || ![metadataObject[@"serverPackageID"] isEqualToString:packageID] ||
+                [metadataObject[@"subcategory"] isEqualToString:subcategory]) continue;
+            NSMutableDictionary *metadata = [metadataObject mutableCopy];
+            metadata[@"subcategory"] = subcategory;
+            NSData *updated = [NSJSONSerialization dataWithJSONObject:metadata options:NSJSONWritingPrettyPrinted | NSJSONWritingWithoutEscapingSlashes error:nil];
+            if (updated) [updated writeToFile:metadataPath atomically:YES];
+        }
     }
 
     for (NSString *name in names) {
@@ -773,8 +808,8 @@ typedef NS_ENUM(NSInteger, WQPatchPickerMode) { WQPatchPickerDM, WQPatchPicker31
     self.navigationItem.largeTitleDisplayMode = UINavigationItemLargeTitleDisplayModeNever;
     self.tableView.backgroundColor = [UIColor colorWithRed:0.018 green:0.035 blue:0.055 alpha:1.0];
     self.tableView.separatorStyle = UITableViewCellSeparatorStyleNone;
-    self.tableView.rowHeight = 158;
-    self.tableView.estimatedRowHeight = 158;
+    self.tableView.rowHeight = 176;
+    self.tableView.estimatedRowHeight = 176;
     self.tableView.contentInset = UIEdgeInsetsMake(0, 0, 20, 0);
     self.tableView.contentInsetAdjustmentBehavior = UIScrollViewContentInsetAdjustmentNever;
     UINavigationBarAppearance *transparentAppearance = [UINavigationBarAppearance new];
@@ -1195,9 +1230,9 @@ typedef NS_ENUM(NSInteger, WQPatchPickerMode) { WQPatchPickerDM, WQPatchPicker31
 }
 
 - (NSInteger)numberOfSectionsInTableView:(UITableView *)tableView { return 1; }
-- (NSInteger)tableView:(UITableView *)tableView numberOfRowsInSection:(NSInteger)section { return (NSInteger)((_patches.count + 1) / 2); }
+- (NSInteger)tableView:(UITableView *)tableView numberOfRowsInSection:(NSInteger)section { return (NSInteger)_patches.count; }
 
-- (CGFloat)tableView:(UITableView *)tableView heightForRowAtIndexPath:(NSIndexPath *)indexPath { return 158; }
+- (CGFloat)tableView:(UITableView *)tableView heightForRowAtIndexPath:(NSIndexPath *)indexPath { return 176; }
 
 - (UIView *)patchCardAtIndex:(NSUInteger)patchIndex
 {
@@ -1210,6 +1245,31 @@ typedef NS_ENUM(NSInteger, WQPatchPickerMode) { WQPatchPickerDM, WQPatchPicker31
     card.layer.borderWidth = 1;
     card.layer.borderColor = [UIColor colorWithRed:0.11 green:0.54 blue:0.64 alpha:0.64].CGColor;
     card.clipsToBounds = YES;
+
+    UIImage *backgroundImage = wq_patch_card_background();
+    if (UIAccessibilityIsReduceMotionEnabled() && backgroundImage.images.count)
+        backgroundImage = backgroundImage.images.firstObject;
+    UIImageView *background = [[UIImageView alloc] initWithImage:backgroundImage];
+    background.translatesAutoresizingMaskIntoConstraints = NO;
+    background.contentMode = UIViewContentModeScaleAspectFill;
+    background.clipsToBounds = YES;
+    background.userInteractionEnabled = NO;
+    [card addSubview:background];
+    UIView *shade = [UIView new];
+    shade.translatesAutoresizingMaskIntoConstraints = NO;
+    shade.backgroundColor = [UIColor colorWithWhite:0 alpha:0.34];
+    shade.userInteractionEnabled = NO;
+    [card addSubview:shade];
+    [NSLayoutConstraint activateConstraints:@[
+        [background.leadingAnchor constraintEqualToAnchor:card.leadingAnchor],
+        [background.trailingAnchor constraintEqualToAnchor:card.trailingAnchor],
+        [background.topAnchor constraintEqualToAnchor:card.topAnchor],
+        [background.bottomAnchor constraintEqualToAnchor:card.bottomAnchor],
+        [shade.leadingAnchor constraintEqualToAnchor:card.leadingAnchor],
+        [shade.trailingAnchor constraintEqualToAnchor:card.trailingAnchor],
+        [shade.topAnchor constraintEqualToAnchor:card.topAnchor],
+        [shade.bottomAnchor constraintEqualToAnchor:card.bottomAnchor],
+    ]];
 
     UIImageView *bolt = [[UIImageView alloc] initWithImage:[UIImage systemImageNamed:@"bolt.fill"]];
     bolt.translatesAutoresizingMaskIntoConstraints = NO;
@@ -1290,22 +1350,13 @@ typedef NS_ENUM(NSInteger, WQPatchPickerMode) { WQPatchPickerDM, WQPatchPicker31
     cell.backgroundColor = UIColor.clearColor;
     cell.contentView.backgroundColor = UIColor.clearColor;
     cell.selectionStyle = UITableViewCellSelectionStyleNone;
-    UIStackView *cards = [[UIStackView alloc] initWithFrame:CGRectZero];
-    cards.translatesAutoresizingMaskIntoConstraints = NO;
-    cards.axis = UILayoutConstraintAxisHorizontal;
-    cards.alignment = UIStackViewAlignmentFill;
-    cards.distribution = UIStackViewDistributionFillEqually;
-    cards.spacing = 10;
-    NSUInteger first = (NSUInteger)indexPath.row * 2;
-    [cards addArrangedSubview:[self patchCardAtIndex:first]];
-    if (first + 1 < _patches.count) [cards addArrangedSubview:[self patchCardAtIndex:first + 1]];
-    else [cards addArrangedSubview:[UIView new]];
-    [cell.contentView addSubview:cards];
+    UIView *card = [self patchCardAtIndex:(NSUInteger)indexPath.row];
+    [cell.contentView addSubview:card];
     [NSLayoutConstraint activateConstraints:@[
-        [cards.leadingAnchor constraintEqualToAnchor:cell.contentView.leadingAnchor constant:14],
-        [cards.trailingAnchor constraintEqualToAnchor:cell.contentView.trailingAnchor constant:-14],
-        [cards.topAnchor constraintEqualToAnchor:cell.contentView.topAnchor constant:7],
-        [cards.bottomAnchor constraintEqualToAnchor:cell.contentView.bottomAnchor constant:-7],
+        [card.leadingAnchor constraintEqualToAnchor:cell.contentView.leadingAnchor constant:14],
+        [card.trailingAnchor constraintEqualToAnchor:cell.contentView.trailingAnchor constant:-14],
+        [card.topAnchor constraintEqualToAnchor:cell.contentView.topAnchor constant:7],
+        [card.bottomAnchor constraintEqualToAnchor:cell.contentView.bottomAnchor constant:-7],
     ]];
     return cell;
 }

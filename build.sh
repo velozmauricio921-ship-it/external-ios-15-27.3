@@ -200,6 +200,9 @@ if [[ ! -f "$PATCHES_BANNER_SOURCE" ]]; then
 fi
 [[ -f "$PATCHES_BANNER_SOURCE" ]] || fail "missing Patches banner GIF"
 cp "$PATCHES_BANNER_SOURCE" "$APP/PatchesBanner.gif"
+PATCH_CARD_BACKGROUND_SOURCE="$ROOT/icons/src/segundo.gif"
+[[ -f "$PATCH_CARD_BACKGROUND_SOURCE" ]] || fail "missing patch card background GIF"
+cp "$PATCH_CARD_BACKGROUND_SOURCE" "$APP/PatchCardBackground.gif"
 for key in CFBundleIcons 'CFBundleIcons~ipad'; do
     /usr/libexec/PlistBuddy -c "Delete :$key" "$APP/Info.plist" >/dev/null 2>&1 || true
 done
@@ -242,6 +245,7 @@ validate_app() {
     [[ -f "$app_path/Info.plist" ]] || fail "missing Info.plist in $app_path"
     cmp -s "$ROOT/icons/AppIcon1024.png" "$app_path/AppIcon1024.png" || fail "missing BAIJ STORE logo resource in $app_path"
     cmp -s "$PATCHES_BANNER_SOURCE" "$app_path/PatchesBanner.gif" || fail "missing Patches banner GIF in $app_path"
+        cmp -s "$ROOT/icons/src/segundo.gif" "$app_path/PatchCardBackground.gif" || fail "missing patch card background GIF in $app_path"
     [[ -f "$app_path/Metadata.appintents/extract.actionsdata" ]] || fail "missing Shortcuts metadata in $app_path"
     if [[ -d "$ROOT/Resources/Preloaded" ]]; then
         [[ -d "$app_path/Preloaded" ]] || fail "missing preloaded patches in $app_path"

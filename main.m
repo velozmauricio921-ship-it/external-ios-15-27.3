@@ -8524,7 +8524,7 @@ static UIImage *wq_rifle_tab_icon(void)
         image:wq_rifle_tab_icon() tag:1];
     cleanNav.tabBarItem = [[UITabBarItem alloc] initWithTitle:WQLocalizedNullable(@"Clean")
         image:[UIImage systemImageNamed:@"sparkles"] tag:2];
-    texturasNav.tabBarItem = [[UITabBarItem alloc] initWithTitle:WQLocalizedNullable(@"Texturas")
+    texturasNav.tabBarItem = [[UITabBarItem alloc] initWithTitle:@"Texturas"
         image:[UIImage systemImageNamed:@"person.fill"] tag:3];
     aimNav.tabBarItem = [[UITabBarItem alloc] initWithTitle:@"External"
         image:[UIImage systemImageNamed:@"scope"] tag:0];
