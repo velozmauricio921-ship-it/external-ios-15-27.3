@@ -39,10 +39,13 @@ forbid(auth_callback, "wq_open_patches_after_login", "automatic navigation to Pa
 design_rebuild = main.split("static void wq_apply_design(void)", 1)[1].split("#pragma mark - Full scan", 1)[0]
 require(design_rebuild, "if (!wq_auth_has_valid_session())", "design changes cannot reopen the app without a valid KeyAuth session")
 tabs = main.split("@implementation WQPrismTabController", 1)[1].split("#pragma mark - Classic start screen", 1)[0]
-require(tabs, 'WQPatchViewController *patches = [WQPatchViewController new];', "Patches has its own tab controller")
+require(tabs, 'WQPatchViewController *aim = [[WQPatchViewController alloc] initWithSubcategory:@"Aim"];', "Aim has its own patch catalogue")
+require(tabs, 'WQPatchViewController *holos = [[WQPatchViewController alloc] initWithSubcategory:@"Holos"];', "Holos has its own patch catalogue")
+require(tabs, 'WQPatchViewController *texturas = [[WQPatchViewController alloc] initWithSubcategory:@"Texturas"];', "Texturas has its own patch catalogue")
+require(tabs, 'initWithTitle:@"Texturas"', "Texturas remains a category label")
 require(tabs, 'initWithTitle:@"External"', "the primary bottom tab is labeled External")
-require(tabs, 'image:[UIImage systemImageNamed:@"bandage.fill"] tag:0', "Patches is the first tab and retains its icon")
-require(tabs, "self.viewControllers = @[patchesNav, appsNav, cleanNav, vaultNav, homeNav];", "Patches is the primary bottom tab")
+require(tabs, 'image:[UIImage systemImageNamed:@"scope"] tag:0', "Aim is the primary bottom tab")
+require(tabs, "self.viewControllers = @[aimNav, holosNav, texturasNav, cleanNav, homeNav];", "Holos and Texturas follow Aim")
 require(tabs, "self.selectedIndex = 0;", "the app starts on Patches")
 require(tabs, 'WQLocalizedNullable(@"Home")', "the former Home tab remains localized as Registro")
 require(main, "strongDelegate.window.rootViewController = strongGate;", "expired login returns to the gate")
@@ -51,12 +54,17 @@ require(main, "wq_prepare_backup_storage();", "legacy backups migrate before app
 require(patches, "scheduledTimerWithTimeInterval:60", "server patches refresh while catalog is open")
 require(patches, "[_serverSyncTimer invalidate];", "server patches refresh stops when catalog closes")
 require(patches, "wq_patch_reconcile_server_packages(serverPackages, serverIDs)", "server package list reconciles removed imports")
+require(patches, "wq_patch_subcategory_for_name", "legacy packages receive a category")
+require(patches, 'patch[@"subcategory"] isEqualToString:_subcategory', "patch tabs filter by category")
+require(patches, "wq_patch_store_subcategory_if_missing(folder, _subcategory)", "DM imports retain their selected category")
+require(patches, "gWQPatchServerSyncInFlight", "category tabs share one server sync")
 require(patches, "NSString *restoreError = wq_patch_restore(patch);", "a removed server patch is restored before local deletion")
 require(patches, "patch[@\"serverPackageID\"]", "server deletion never matches local-only patches")
 require(patches, "if (!packageID.length || [availableIDs containsObject:packageID]) continue;",
     "server-owned patches reconcile even if the defaults index is missing")
 require(patches, "if (candidates.count != 1) continue;", "legacy server imports are matched only when their name is unique")
 require(patches, "metadata[@\"serverPackageID\"] = packageID;", "legacy server imports acquire ownership before reconciliation")
+require(patches, 'metadata[@"subcategory"] = subcategory;', "server category edits update already-imported patch metadata")
 patch_apply = patches.split("static NSString *wq_patch_apply(", 1)[1].split("static NSString *wq_patch_restore(", 1)[0]
 patch_restore = patches.split("static NSString *wq_patch_restore(", 1)[1].split("static NSSet<NSString *> *wq_patch_reconcile_server_packages", 1)[0]
 for operation, body in (("apply", patch_apply), ("restore", patch_restore)):
@@ -67,11 +75,20 @@ for operation, body in (("apply", patch_apply), ("restore", patch_restore)):
 require(patches, '#import <ImageIO/ImageIO.h>', "Patches can decode the supplied GIF")
 require(patches, "CGImageSourceCreateWithURL", "Patches decodes the animated banner")
 require(patches, 'URLForResource:@"PatchesBanner" withExtension:@"gif"', "Patches header loads the provided GIF")
+require(patches, 'api/v1/packages/banner', "Patches downloads the GIF for the authenticated IPA profile")
+require(patches, 'api/v1/packages/card-background', "Patches downloads the per-profile patch-card GIF")
+require(patches, 'WQAuthProfileID', "the cached banner is keyed to the IPA profile")
+require(patches, 'wq_patch_profile_gif_cache_path(@"PatchBanners")', "the remote banner stays in its private cache")
+require(patches, 'wq_patch_profile_gif_cache_path(@"PatchCardBackgrounds")', "the card GIF uses a separate private cache")
+require(patches, "[weakSelf syncServerCardBackground];", "patch cards refresh their profile GIF")
+require(patches, 'categoryTitle.text = _subcategory.uppercaseString;', "category hero title is prominent over the main GIF")
 require(patches, "UIImage animatedImageWithImages:frames duration:duration", "Patches renders the GIF animation")
+require(patches, 'URLForResource:@"PatchCardBackground" withExtension:@"gif"', "patch cards load the supplied background GIF")
+require(patches, "return (NSInteger)_patches.count;", "each patch uses a full-width table row")
 require(patches, "[transparentAppearance configureWithTransparentBackground]", "banner can extend beneath the navigation bar")
 require(patches, "self.tableView.contentInsetAdjustmentBehavior = UIScrollViewContentInsetAdjustmentNever;",
     "banner controls its top inset below the status bar")
-require(patches, "bannerFrame.heightAnchor constraintEqualToConstant:140", "banner fills the marked upper region")
+require(patches, "bannerFrame.heightAnchor constraintEqualToConstant:190", "hero banner fills the enlarged upper region")
 require(patches, "bannerFrame.leadingAnchor constraintEqualToAnchor:header.leadingAnchor", "banner spans edge to edge")
 require(patches, "content.topAnchor constraintEqualToAnchor:bannerFrame.bottomAnchor constant:12",
     "brand content stays separated below the banner")
@@ -89,11 +106,15 @@ require(build_script, 'PATCHES_BANNER_SOURCE="$ROOT/icons/src/IMG_7378.gif"',
     "build falls back to the source GIF in icons/src")
 require(build_script, 'cp "$PATCHES_BANNER_SOURCE" "$APP/PatchesBanner.gif"',
     "build packages the Patches GIF")
+require(build_script, 'PATCH_CARD_BACKGROUND_SOURCE="$ROOT/icons/src/segundo.gif"', "build uses segundo.gif as the patch-card background")
+require(build_script, 'cp "$PATCH_CARD_BACKGROUND_SOURCE" "$APP/PatchCardBackground.gif"', "build packages the patch-card GIF")
 require(build_script, "-framework ImageIO", "build links the GIF decoder framework")
 require(build_script, 'cmp -s "$ROOT/icons/AppIcon1024.png" "$app_path/AppIcon1024.png"',
     "build validates the packaged BAIJ STORE icon resource")
 require(build_script, 'cmp -s "$PATCHES_BANNER_SOURCE" "$app_path/PatchesBanner.gif"',
     "build validates the packaged Patches GIF")
+require(build_script, 'cmp -s "$ROOT/icons/src/segundo.gif" "$app_path/PatchCardBackground.gif"',
+    "build validates the packaged patch-card GIF")
 require(patches, 'UIImageView *bolt = [[UIImageView alloc] initWithImage:[UIImage systemImageNamed:@"bolt.fill"]];',
     "patch cards retain the lightning symbol")
 forbid(patches, 'systemImageNamed:@"key.horizontal.fill"', "key symbol in Patches branding")

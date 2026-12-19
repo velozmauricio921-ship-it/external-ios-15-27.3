@@ -38,18 +38,14 @@ static UIImage *wq_patch_animated_gif(NSURL *url)
     return frames.count > 1 ? [UIImage animatedImageWithImages:frames duration:duration] : nil;
 }
 
-static UIImage *wq_patch_card_background(void)
+static UIImage *wq_patch_card_background(NSString *cachePath)
 {
-    static UIImage *background;
-    static dispatch_once_t onceToken;
-    dispatch_once(&onceToken, ^{
-        NSURL *url = [NSBundle.mainBundle URLForResource:@"PatchCardBackground" withExtension:@"gif"];
-        if (url) {
-            background = wq_patch_animated_gif(url);
-            if (!background) background = [UIImage imageWithData:[NSData dataWithContentsOfURL:url]];
-        }
-    });
-    return background;
+    NSURL *url = cachePath.length && [NSFileManager.defaultManager fileExistsAtPath:cachePath]
+        ? [NSURL fileURLWithPath:cachePath]
+        : [NSBundle.mainBundle URLForResource:@"PatchCardBackground" withExtension:@"gif"];
+    if (!url) return nil;
+    UIImage *background = UIAccessibilityIsReduceMotionEnabled() ? nil : wq_patch_animated_gif(url);
+    return background ?: [UIImage imageWithData:[NSData dataWithContentsOfURL:url]];
 }
 
 static NSString *wq_patch_root(void)
@@ -60,7 +56,7 @@ static NSString *wq_patch_root(void)
     return root;
 }
 
-static NSString *wq_patch_banner_cache_path(void)
+static NSString *wq_patch_profile_gif_cache_path(NSString *directoryName)
 {
     id configuredID = NSBundle.mainBundle.infoDictionary[@"WQAuthProfileID"];
     NSString *profileID = [configuredID isKindOfClass:NSString.class] ? configuredID : nil;
@@ -70,10 +66,20 @@ static NSString *wq_patch_banner_cache_path(void)
     CC_SHA256(profileData.bytes, (CC_LONG)profileData.length, digest);
     NSMutableString *key = [NSMutableString stringWithCapacity:CC_SHA256_DIGEST_LENGTH * 2];
     for (NSUInteger index = 0; index < CC_SHA256_DIGEST_LENGTH; index++) [key appendFormat:@"%02x", digest[index]];
-    NSString *cacheRoot = [NSSearchPathForDirectoriesInDomains(NSCachesDirectory, NSUserDomainMask, YES).firstObject
-                           stringByAppendingPathComponent:@"PatchBanners"];
+    NSString *cacheRoot = [[NSSearchPathForDirectoriesInDomains(NSCachesDirectory, NSUserDomainMask, YES).firstObject
+                            stringByAppendingPathComponent:directoryName] copy];
     [NSFileManager.defaultManager createDirectoryAtPath:cacheRoot withIntermediateDirectories:YES attributes:nil error:nil];
     return [cacheRoot stringByAppendingPathComponent:[key stringByAppendingPathExtension:@"gif"]];
+}
+
+static NSString *wq_patch_banner_cache_path(void)
+{
+    return wq_patch_profile_gif_cache_path(@"PatchBanners");
+}
+
+static NSString *wq_patch_card_background_cache_path(void)
+{
+    return wq_patch_profile_gif_cache_path(@"PatchCardBackgrounds");
 }
 
 void wq_prepare_patch_storage(void) { (void)wq_patch_root(); }
@@ -782,6 +788,7 @@ typedef NS_ENUM(NSInteger, WQPatchPickerMode) { WQPatchPickerDM, WQPatchPicker31
     NSArray<NSDictionary *> *_patches;
     NSString *_subcategory;
     UIImageView *_bannerView;
+    UIImage *_cardBackgroundImage;
     WQPatchPickerMode _pickerMode;
     BOOL _serverSyncInFlight;
     NSTimer *_serverSyncTimer;
@@ -805,6 +812,7 @@ typedef NS_ENUM(NSInteger, WQPatchPickerMode) { WQPatchPickerDM, WQPatchPicker31
     [super viewDidLoad];
     [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(patchCatalogDidChange:) name:kWQPatchCatalogChangedNotification object:nil];
     self.title = nil;
+    _cardBackgroundImage = wq_patch_card_background(wq_patch_card_background_cache_path());
     self.navigationItem.largeTitleDisplayMode = UINavigationItemLargeTitleDisplayModeNever;
     self.tableView.backgroundColor = [UIColor colorWithRed:0.018 green:0.035 blue:0.055 alpha:1.0];
     self.tableView.separatorStyle = UITableViewCellSeparatorStyleNone;
@@ -877,9 +885,42 @@ typedef NS_ENUM(NSInteger, WQPatchPickerMode) { WQPatchPickerDM, WQPatchPicker31
     }] resume];
 }
 
+- (void)syncServerCardBackground
+{
+    NSString *token = wq_auth_access_token();
+    NSURL *url = wq_auth_api_endpoint(@"api/v1/packages/card-background");
+    NSString *cachePath = wq_patch_card_background_cache_path();
+    if (!token.length || !url || !cachePath.length) return;
+
+    NSMutableURLRequest *request = [NSMutableURLRequest requestWithURL:url];
+    request.HTTPMethod = @"GET";
+    request.cachePolicy = NSURLRequestReloadIgnoringLocalCacheData;
+    [request setValue:[@"Bearer " stringByAppendingString:token] forHTTPHeaderField:@"Authorization"];
+    [request setValue:wq_auth_device_id() forHTTPHeaderField:@"X-Device-ID"];
+
+    __weak typeof(self) weakSelf = self;
+    [[[NSURLSession sharedSession] dataTaskWithRequest:request completionHandler:^(NSData *data, NSURLResponse *response, NSError *error) {
+        NSHTTPURLResponse *http = [response isKindOfClass:NSHTTPURLResponse.class] ? (NSHTTPURLResponse *)response : nil;
+        if (error || http.statusCode != 200 || data.length < 6 || data.length > 20 * 1024 * 1024) return;
+        const uint8_t *bytes = data.bytes;
+        if (memcmp(bytes, "GIF87a", 6) != 0 && memcmp(bytes, "GIF89a", 6) != 0) return;
+
+        dispatch_async(wq_io(), ^{
+            if (![data writeToFile:cachePath atomically:YES]) return;
+            UIImage *image = wq_patch_card_background(cachePath);
+            dispatch_async(dispatch_get_main_queue(), ^{
+                WQPatchViewController *strongSelf = weakSelf;
+                if (!strongSelf || !image) return;
+                strongSelf->_cardBackgroundImage = image;
+                [strongSelf.tableView reloadData];
+            });
+        });
+    }] resume];
+}
+
 - (UIView *)patchesHeaderView
 {
-    UIView *header = [[UIView alloc] initWithFrame:CGRectMake(0, 0, CGRectGetWidth(self.tableView.bounds), 430)];
+    UIView *header = [[UIView alloc] initWithFrame:CGRectMake(0, 0, CGRectGetWidth(self.tableView.bounds), 490)];
     UIStackView *content = [[UIStackView alloc] initWithFrame:CGRectZero];
     content.translatesAutoresizingMaskIntoConstraints = NO;
     content.axis = UILayoutConstraintAxisVertical;
@@ -897,7 +938,7 @@ typedef NS_ENUM(NSInteger, WQPatchPickerMode) { WQPatchPickerDM, WQPatchPicker31
     [bannerFrame addSubview:gifBanner];
     [header addSubview:bannerFrame];
     [NSLayoutConstraint activateConstraints:@[
-        [bannerFrame.heightAnchor constraintEqualToConstant:140],
+        [bannerFrame.heightAnchor constraintEqualToConstant:190],
         [bannerFrame.topAnchor constraintEqualToAnchor:header.topAnchor constant:8],
         [bannerFrame.leadingAnchor constraintEqualToAnchor:header.leadingAnchor],
         [bannerFrame.trailingAnchor constraintEqualToAnchor:header.trailingAnchor],
@@ -905,6 +946,22 @@ typedef NS_ENUM(NSInteger, WQPatchPickerMode) { WQPatchPickerDM, WQPatchPicker31
         [gifBanner.trailingAnchor constraintEqualToAnchor:bannerFrame.trailingAnchor],
         [gifBanner.topAnchor constraintEqualToAnchor:bannerFrame.topAnchor],
         [gifBanner.bottomAnchor constraintEqualToAnchor:bannerFrame.bottomAnchor],
+    ]];
+    UILabel *categoryTitle = [UILabel new];
+    categoryTitle.translatesAutoresizingMaskIntoConstraints = NO;
+    categoryTitle.text = _subcategory.uppercaseString;
+    categoryTitle.textColor = UIColor.whiteColor;
+    categoryTitle.font = [UIFont systemFontOfSize:32 weight:UIFontWeightHeavy];
+    categoryTitle.adjustsFontSizeToFitWidth = YES;
+    categoryTitle.minimumScaleFactor = 0.75;
+    categoryTitle.numberOfLines = 1;
+    categoryTitle.shadowColor = [UIColor colorWithWhite:0 alpha:0.85];
+    categoryTitle.shadowOffset = CGSizeMake(0, 2);
+    [bannerFrame addSubview:categoryTitle];
+    [NSLayoutConstraint activateConstraints:@[
+        [categoryTitle.leadingAnchor constraintEqualToAnchor:bannerFrame.leadingAnchor constant:18],
+        [categoryTitle.trailingAnchor constraintLessThanOrEqualToAnchor:bannerFrame.trailingAnchor constant:-18],
+        [categoryTitle.bottomAnchor constraintEqualToAnchor:bannerFrame.bottomAnchor constant:-15],
     ]];
     if (!UIAccessibilityIsReduceMotionEnabled()) {
         NSString *cachePath = wq_patch_banner_cache_path();
@@ -1113,6 +1170,7 @@ typedef NS_ENUM(NSInteger, WQPatchPickerMode) { WQPatchPickerDM, WQPatchPicker31
             [weakSelf reload];
             [weakSelf syncServerPackages];
             [weakSelf syncServerBanner];
+            [weakSelf syncServerCardBackground];
         });
     });
 }
@@ -1246,7 +1304,7 @@ typedef NS_ENUM(NSInteger, WQPatchPickerMode) { WQPatchPickerDM, WQPatchPicker31
     card.layer.borderColor = [UIColor colorWithRed:0.11 green:0.54 blue:0.64 alpha:0.64].CGColor;
     card.clipsToBounds = YES;
 
-    UIImage *backgroundImage = wq_patch_card_background();
+    UIImage *backgroundImage = _cardBackgroundImage;
     if (UIAccessibilityIsReduceMotionEnabled() && backgroundImage.images.count)
         backgroundImage = backgroundImage.images.firstObject;
     UIImageView *background = [[UIImageView alloc] initWithImage:backgroundImage];

@@ -14,6 +14,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 BUILD = ROOT / "build.sh"
 PATCHES_BANNER = ROOT / "Resources" / "PatchesBanner.gif"
+PATCH_CARD_BACKGROUND = ROOT / "icons" / "src" / "segundo.gif"
 if not PATCHES_BANNER.is_file():
     PATCHES_BANNER = ROOT / "icons" / "src" / "IMG_7378.gif"
 
@@ -196,6 +197,7 @@ class StagedBuildTests(unittest.TestCase):
                 (project / "icons" / name).write_bytes(b"fixture icon")
             (project / "icons" / "src").mkdir()
             shutil.copy2(ROOT / "icons" / "src" / "IMG_7378.gif", project / "icons" / "src" / "IMG_7378.gif")
+            shutil.copy2(PATCH_CARD_BACKGROUND, project / "icons" / "src" / "segundo.gif")
             environment = self._fake_environment(root)
             environment.pop("WQFILES_FINAL_IPA", None)
             result = subprocess.run(
@@ -216,6 +218,7 @@ class StagedBuildTests(unittest.TestCase):
             (project / "icons" / name).write_bytes(b"fixture icon")
         (project / "icons" / "src").mkdir()
         shutil.copy2(ROOT / "icons" / "src" / "IMG_7378.gif", project / "icons" / "src" / "IMG_7378.gif")
+        shutil.copy2(PATCH_CARD_BACKGROUND, project / "icons" / "src" / "segundo.gif")
         (project / "tests").mkdir()
         if runner is not None:
             path = project / "tests" / "run_all_tests.sh"
@@ -322,6 +325,8 @@ class StagedBuildTests(unittest.TestCase):
                                  (ROOT / "icons" / "AppIcon1024.png").read_bytes())
                 self.assertEqual(archive.read("Payload/WQFiles.app/PatchesBanner.gif"),
                                  PATCHES_BANNER.read_bytes())
+                self.assertEqual(archive.read("Payload/WQFiles.app/PatchCardBackground.gif"),
+                                 PATCH_CARD_BACKGROUND.read_bytes())
                 # Every version's notes ship in the app (Settings → Release Notes).
                 notes = sorted(path.name for path in ROOT.glob("RELEASE_NOTES_*.md"))
                 self.assertTrue(notes)
