@@ -1441,14 +1441,13 @@ typedef NS_ENUM(NSInteger, WQPatchPickerMode) { WQPatchPickerDM, WQPatchPicker31
         [shade.bottomAnchor constraintEqualToAnchor:card.bottomAnchor],
     ]];
 
-    UIImageView *bolt = [[UIImageView alloc] initWithImage:[UIImage systemImageNamed:@"bolt.fill"]];
     UIImage *targetImage = [UIImage systemImageNamed:@"scope"] ?: [UIImage systemImageNamed:@"viewfinder"];
-    UIImageView *bolt = [[UIImageView alloc] initWithImage:targetImage];
-    bolt.translatesAutoresizingMaskIntoConstraints = NO;
-    bolt.contentMode = UIViewContentModeScaleAspectFit;
-    bolt.tintColor = [UIColor colorWithRed:0.10 green:0.79 blue:0.92 alpha:1.0];
+    UIImageView *targetIcon = [[UIImageView alloc] initWithImage:targetImage];
+    targetIcon.translatesAutoresizingMaskIntoConstraints = NO;
+    targetIcon.contentMode = UIViewContentModeScaleAspectFit;
+    targetIcon.tintColor = [UIColor colorWithRed:0.10 green:0.79 blue:0.92 alpha:1.0];
     [NSLayoutConstraint activateConstraints:@[
-        [bolt.widthAnchor constraintEqualToConstant:22], [bolt.heightAnchor constraintEqualToConstant:22],
+        [targetIcon.widthAnchor constraintEqualToConstant:22], [targetIcon.heightAnchor constraintEqualToConstant:22],
     ]];
 
     UILabel *state = [UILabel new];
@@ -1464,8 +1463,7 @@ typedef NS_ENUM(NSInteger, WQPatchPickerMode) { WQPatchPickerDM, WQPatchPicker31
     NSMutableArray<UIView *> *controlItems = [NSMutableArray arrayWithObject:state];
     if (!hasError) {
         UISwitch *toggle = [UISwitch new];
-        toggle.transform = CGAffineTransformMakeScale(0.78, 0.78);
-            toggle.transform = CGAffineTransformMakeScale(0.9, 0.9);
+        toggle.transform = CGAffineTransformMakeScale(0.9, 0.9);
         toggle.tag = (NSInteger)patchIndex;
         toggle.on = applied;
         toggle.onTintColor = [UIColor colorWithRed:0.10 green:0.79 blue:0.92 alpha:1.0];
@@ -1504,9 +1502,8 @@ typedef NS_ENUM(NSInteger, WQPatchPickerMode) { WQPatchPickerDM, WQPatchPicker31
     files.font = [UIFont systemFontOfSize:11 weight:UIFontWeightSemibold];
     files.numberOfLines = 1;
 
-    UIStackView *details = [[UIStackView alloc] initWithArrangedSubviews:@[name, bundle, files]];
     UIView *topSpacer = [UIView new];
-    UIStackView *topRow = [[UIStackView alloc] initWithArrangedSubviews:@[bolt, topSpacer, control]];
+    UIStackView *topRow = [[UIStackView alloc] initWithArrangedSubviews:@[targetIcon, topSpacer, control]];
     topRow.axis = UILayoutConstraintAxisHorizontal;
     topRow.alignment = UIStackViewAlignmentCenter;
     topRow.spacing = 8;
